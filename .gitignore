@@ -9,3 +9,6 @@ Thumbs.db
 # postulo.sh runtime files
 .logs/
 .run/
+
+# Private deployment notes
+DEPLOY_RAILWAY.md

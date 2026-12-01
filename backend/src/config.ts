@@ -49,7 +49,9 @@ function loadInternalToken(): string {
 }
 
 export const config = {
-  port: Number(read('BACKEND_PORT') ?? read('API_PORT') ?? 4000),
+  port: Number(read('BACKEND_PORT') ?? read('PORT') ?? read('API_PORT') ?? 4000),
+  /** 127.0.0.1 locally; '::' on a host like Railway (all interfaces, IPv4 + IPv6). */
+  host: read('HOST') ?? '127.0.0.1',
   isProduction: process.env.NODE_ENV === 'production',
   dbPath: resolve(DATA_DIR, 'postulo.db'),
   secret: loadSecret(),

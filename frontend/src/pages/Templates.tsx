@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
-import { ArrowRight, Ban, Check, FilePlus2, Globe2, Minus, Palette, Search, Wand2 } from 'lucide-react';
+import { ArrowRight, Ban, Check, FilePlus2, FileUp, Globe2, Minus, Palette, Search, Wand2 } from 'lucide-react';
 import { templateOptionsSchema, type CountryId, type CountryRules, type TemplateCatalog, type TemplateOptions } from '@/lib/contracts';
 import { Card, Page, PageHeader } from '@/components/Page';
 import { CountryRulesCard, PolicyBadge, REGION_LABEL, TemplateControls, TemplatePreview } from '@/components/TemplateDesigner';
@@ -14,6 +14,7 @@ import { FullScreenLoader } from '@/layout/AppShell';
 import { cn } from '@/lib/cn';
 import { useBi, useLocale, useT } from '@/lib/i18n';
 import { useCountries, useCreateCv, useCvs, useTemplateCatalog } from '@/lib/queries';
+import { ImportCvDialog } from '@/components/ImportCvDialog';
 
 const POPULAR: CountryId[] = ['fr', 'us', 'uk', 'de', 'ch', 'ca', 'ae', 'tn', 'be', 'nl'];
 
@@ -38,16 +39,23 @@ export default function Templates() {
   const { data: countries } = useCountries();
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') ?? 'design';
+  const [importOpen, setImportOpen] = useState(false);
 
   if (!catalog || !countries) return <FullScreenLoader />;
   return (
     <Page wide>
       <PageHeader
+        actions={
+          <Button onClick={() => setImportOpen(true)}>
+            <FileUp /> {t('Import my CV (PDF or Word)')}
+          </Button>
+        }
         title={t('Templates & countries')}
         description={t(
           'Pick the country you apply to: Postulo applies its CV rules (length, photo, personal details, paper, mandatory clauses) to a layout you can customise, and checks your CV against them.',
         )}
       />
+      <ImportCvDialog open={importOpen} onOpenChange={setImportOpen} />
       <div className="mb-6 flex flex-wrap gap-2">
         {[
           [countries.length, t('countries')],

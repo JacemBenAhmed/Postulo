@@ -8,6 +8,8 @@ import {
   Mail,
   Plus,
   Settings,
+  TrendingUp,
+  Trophy,
   UserRound,
   type LucideIcon,
 } from 'lucide-react';
@@ -34,6 +36,13 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
       { to: '/editor', label: tk('CV editor'), icon: FileText, keywords: ['latex', 'workspace', 'compile', 'pdf'] },
       { to: '/tracker', label: tk('Tracker'), icon: KanbanSquare, keywords: ['applications', 'kanban', 'status'] },
       { to: '/agenda', label: tk('Agenda'), icon: CalendarDays, keywords: ['calendar', 'calendrier', 'reminder', 'rappel', 'todo', 'check'] },
+    ],
+  },
+  {
+    label: tk('Results'),
+    items: [
+      { to: '/insights', label: tk('Insights'), icon: TrendingUp, keywords: ['stats', 'analytics', 'what works', 'rate', 'statistiques'] },
+      { to: '/offers', label: tk('Compare offers'), icon: Trophy, keywords: ['offer', 'salary', 'salaire', 'offre', 'compare'] },
     ],
   },
   {

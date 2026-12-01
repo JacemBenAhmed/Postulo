@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { Application, ApplicationCheck, CheckResult, Task } from '@/lib/contracts';
 import { Card, Page, PageHeader } from '@/components/Page';
+import { CalendarFeedButton } from '@/components/CalendarFeed';
 import { StatusChip } from '@/components/StatusChip';
 import { localDay, NotificationPrompt, TaskForm, TaskRow, useNow } from '@/components/Tasks';
 import { Badge } from '@/components/ui/Badge';
@@ -122,7 +123,11 @@ export default function Agenda() {
 
   return (
     <Page wide>
-      <PageHeader title={t('Agenda')} description={t('When to check for answers, follow up and prepare: every application on a calendar, with reminders.')} />
+      <PageHeader
+        title={t('Agenda')}
+        description={t('When to check for answers, follow up and prepare: every application on a calendar, with reminders.')}
+        actions={<CalendarFeedButton />}
+      />
 
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Stat icon={ListTodo} label={t('Applications')} value={applications.length} hint={t('{n} saved, not sent', { n: applications.length - sent.length })} />

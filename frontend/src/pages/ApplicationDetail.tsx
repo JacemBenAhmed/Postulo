@@ -14,6 +14,7 @@ import {
   ListChecks,
   Mail,
   MessagesSquare,
+  Mic,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react';
 import { APPLICATION_STATUSES, type Application, type ApplicationInput, type InterviewPrep } from '@/lib/contracts';
 import { EmailComposer } from '@/components/EmailComposer';
+import { GapReport } from '@/components/GapReport';
 import { MatchCard } from '@/components/MatchScore';
 import { TaskForm, TaskRow } from '@/components/Tasks';
 import { Card, Page } from '@/components/Page';
@@ -35,8 +37,9 @@ import { showAiError } from '@/lib/ai-errors';
 import { cn } from '@/lib/cn';
 import { fmtDay, relativeDay } from '@/lib/format';
 import { useLocale, useT } from '@/lib/i18n';
-import { useApplication, useCvs, useDeleteApplication, useEmails, useInterviewPrep, useTasks, useUpdateApplication } from '@/lib/queries';
+import { useApplication, useCvs, useDeleteApplication, useEmails, useInterviewPrep, useSavedInterviewPrep, useTasks, useUpdateApplication } from '@/lib/queries';
 import { AnalysisChips } from './NewApplication';
+import { BriefButton, CoverLetterButton, FollowUpButton, MockInterview, OfferCard, SentVersions } from './application/Extras';
 
 /** Text field that saves when you leave it (no save button to forget). */
 function SavedOnBlur({
@@ -74,6 +77,7 @@ function SavedOnBlur({
 function Checklist({ a, onTab }: { a: Application; onTab: (tab: string) => void }) {
   const t = useT();
   const { data: emails } = useEmails(a.id);
+  const { data: prepared } = useSavedInterviewPrep(a.id);
   const sentKinds = new Set((emails ?? []).map((e) => e.kind));
   const items: { done: boolean; label: string; action?: React.ReactNode }[] = [
     { done: Boolean(a.jobDescription), label: t('Job description saved (for tailoring and keywords)') },
@@ -90,9 +94,10 @@ function Checklist({ a, onTab }: { a: Application; onTab: (tab: string) => void 
     { done: sentKinds.has('application') || sentKinds.has('spontaneous'), label: t('Application email written'), action: <button onClick={() => onTab('email')} className="cursor-pointer text-xs text-brand hover:underline">{t('Write')}</button> },
     { done: a.status !== 'saved', label: t('Marked as applied (starts the follow-up timer)') },
   ];
-  if (a.status === 'applied') items.push({ done: sentKinds.has('follow_up'), label: t('Follow-up sent after ~7 days') });
+  if (a.status === 'applied') items.push({ done: a.followUpCount > 0 || sentKinds.has('follow_up'), label: t('Follow-up sent after ~7 days') });
   if (a.status === 'interview' || a.status === 'offer') {
-    items.push({ done: false, label: t('Interview prepared (questions, stories)'), action: <button onClick={() => onTab('interview')} className="cursor-pointer text-xs text-brand hover:underline">{t('Prepare')}</button> });
+    items.push({ done: Boolean(prepared), label: t('Interview prepared (questions, stories)'), action: <button onClick={() => onTab('interview')} className="cursor-pointer text-xs text-brand hover:underline">{t('Prepare')}</button> });
+    items.push({ done: false, label: t('Practised out loud (mock interview)'), action: <button onClick={() => onTab('mock')} className="cursor-pointer text-xs text-brand hover:underline">{t('Practise')}</button> });
     items.push({ done: sentKinds.has('thank_you'), label: t('Thank-you email within 24 h') });
   }
   const done = items.filter((i) => i.done).length;
@@ -162,7 +167,7 @@ function Details({ a }: { a: Application }) {
         <div className="space-y-3">
           <Select value={a.cvId ?? ''} onChange={(e) => save({ cvId: e.target.value || null })} aria-label={t('CV for this application')}>
             <option value="">{t('No CV linked')}</option>
-            {cvs?.map((c) => (
+            {cvs?.filter((c) => c.kind === 'cv').map((c) => (
               <option key={c.id} value={c.id}>
                 {c.title}
               </option>
@@ -186,7 +191,8 @@ function Details({ a }: { a: Application }) {
               </Button>
             )}
           </div>
-          <p className="text-xs text-fg-3">{t('Tip: duplicate your CV first (CV menu → Duplicate) to keep a version per company. The Check tab of the editor shows the job keywords your CV is missing.')}</p>
+          <p className="text-xs text-fg-3">{t('The exact CV is saved automatically when you mark the application as sent, so you can always see what they received.')}</p>
+          <CoverLetterButton a={a} />
         </div>
       </Card>
 
@@ -196,6 +202,10 @@ function Details({ a }: { a: Application }) {
           <SavedOnBlur key={`fu-${a.followUpAt}`} id="follow" label={t('Follow up on')} type="date" value={a.followUpAt} onSave={(v) => save({ followUpAt: v || null })} />
         </div>
         {a.followUpAt && a.status === 'applied' && <p className="mt-2 text-xs text-fg-3">{t('Follow-up {when}.', { when: relativeDay(a.followUpAt) })}</p>}
+        <FollowUpButton a={a} />
+        <div className="mt-3">
+          <SavedOnBlur id="salary" label={t('Salary range')} value={a.salary} onSave={(v) => save({ salary: v || null })} placeholder={a.analysis?.salary ?? t('e.g. 45–55k€')} />
+        </div>
       </Card>
 
       <Card title={t('Contact')}>
@@ -227,7 +237,10 @@ function InterviewTab({ a }: { a: Application }) {
   const navigate = useNavigate();
   const locale = useLocale((s) => s.locale);
   const prep = useInterviewPrep();
-  const [data, setData] = useState<InterviewPrep | null>(null);
+  const { data: saved } = useSavedInterviewPrep(a.id);
+  const [fresh, setFresh] = useState<InterviewPrep | null>(null);
+  const data = fresh ?? saved ?? null;
+  const setData = setFresh;
   const [open, setOpen] = useState<number | null>(0);
 
   const run = () => prep.mutate({ id: a.id, language: locale }, { onSuccess: ({ result }) => setData(result), onError: (e) => showAiError(e, navigate) });
@@ -258,9 +271,12 @@ function InterviewTab({ a }: { a: Application }) {
         title={t('Likely questions')}
         description={t('Click a question for why they ask it and how to answer.')}
         actions={
-          <Button size="sm" variant="ghost" onClick={run} loading={prep.isPending}>
-            {t('Regenerate')}
-          </Button>
+          <>
+            <BriefButton a={a} />
+            <Button size="sm" variant="ghost" onClick={run} loading={prep.isPending}>
+              {t('Regenerate')}
+            </Button>
+          </>
         }
         bodyClassName="p-2"
       >
@@ -425,9 +441,14 @@ export default function ApplicationDetail() {
             <TabsTrigger value="interview">
               <MessagesSquare /> {t('Interview prep')}
             </TabsTrigger>
+            <TabsTrigger value="mock">
+              <Mic /> {t('Mock interview')}
+            </TabsTrigger>
           </TabsList>
           <TabsContent value="overview" className="space-y-6">
+            <OfferCard key={`offer-${a.id}`} a={a} />
             <MatchCard a={a} />
+            <GapReport a={a} />
             {a.analysis && (
               <Card title={t('What the offer asks for')} actions={<ShieldCheck className="size-4 text-fg-3" />}>
                 <AnalysisChips analysis={a.analysis} />
@@ -450,9 +471,13 @@ export default function ApplicationDetail() {
           <TabsContent value="interview">
             <InterviewTab a={a} />
           </TabsContent>
+          <TabsContent value="mock">
+            <MockInterview a={a} />
+          </TabsContent>
         </Tabs>
         <div className="space-y-6">
           <Checklist a={a} onTab={setTab} />
+          <SentVersions a={a} />
           <Reminders a={a} />
           <Details key={a.updatedAt} a={a} />
         </div>

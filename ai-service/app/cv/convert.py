@@ -69,7 +69,13 @@ def _prompt(data: dict) -> str:
     if data.get("instruction"):
         parts.append(f"Extra instruction from the candidate (follow it unless it breaks the rules above): {data['instruction']}")
     parts.append(f"EXAMPLE BODY of the target template (placeholder content, shows the macros):\n```latex\n{data['templateBody']}\n```")
-    parts.append(f"CANDIDATE'S CURRENT CV (the real content to move):\n```latex\n{data['latex']}\n```")
+    if data.get("sourceIsText"):
+        parts.append(
+            "CANDIDATE'S CURRENT CV, as plain text read from their PDF or Word file (the real content to move; "
+            "the text may be out of order or have broken lines from the file's columns: rebuild the structure, "
+            "keep every fact):\n\"\"\"\n" + data["latex"] + "\n\"\"\"")
+    else:
+        parts.append(f"CANDIDATE'S CURRENT CV (the real content to move):\n```latex\n{data['latex']}\n```")
     return "\n\n".join(parts)
 
 

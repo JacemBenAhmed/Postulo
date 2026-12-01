@@ -256,9 +256,87 @@ const STOP = new Set(
 );
 
 const compact = (s: string) => fold(s).replace(/[^a-z0-9+#]/g, '');
+/** Key used to compare terms (case, accents, spaces and dots ignored). */
+export const termKey = compact;
 
-/** Does the CV text contain this term (accents, case, dots and spaces ignored)? */
+/**
+ * Names that mean the same skill. A job asking for one is matched by any of the others in the CV.
+ * Keep each group to true equivalents (not "related" tech): a recruiter would accept either word.
+ */
+export const SYNONYM_GROUPS: string[][] = [
+  ['JavaScript', 'JS', 'ECMAScript', 'ES6'],
+  ['TypeScript', 'TS'],
+  ['Node.js', 'NodeJS', 'Node'],
+  ['React', 'React.js', 'ReactJS'],
+  ['Vue', 'Vue.js', 'VueJS'],
+  ['Angular', 'AngularJS'],
+  ['Next.js', 'NextJS'],
+  ['Express', 'Express.js', 'ExpressJS'],
+  ['NestJS', 'Nest.js'],
+  ['Kubernetes', 'K8s'],
+  ['PostgreSQL', 'Postgres', 'psql'],
+  ['MongoDB', 'Mongo'],
+  ['Microsoft SQL Server', 'SQL Server', 'MSSQL'],
+  ['Amazon Web Services', 'AWS'],
+  ['Google Cloud Platform', 'Google Cloud', 'GCP'],
+  ['Microsoft Azure', 'Azure'],
+  ['CI/CD', 'continuous integration', 'continuous delivery', 'continuous deployment'],
+  ['Machine Learning', 'ML', 'apprentissage automatique'],
+  ['Deep Learning', 'DL', 'apprentissage profond'],
+  ['Artificial Intelligence', 'AI', 'IA', 'intelligence artificielle'],
+  ['Natural Language Processing', 'NLP', 'TALN'],
+  ['Large Language Models', 'LLM', 'LLMs'],
+  ['Computer Vision', 'vision par ordinateur'],
+  ['C#', 'CSharp', 'C Sharp'],
+  ['C++', 'CPP'],
+  ['.NET', 'dotnet', 'ASP.NET'],
+  ['Golang', 'Go'],
+  ['Python', 'Python3', 'Python 3'],
+  ['scikit-learn', 'sklearn'],
+  ['TensorFlow', 'TF'],
+  ['REST', 'RESTful', 'REST API', 'API REST'],
+  ['GraphQL', 'GQL'],
+  ['Agile', 'Scrum', 'Kanban', 'méthodes agiles', 'agilité'],
+  ['DevOps', 'SRE'],
+  ['Git', 'GitHub', 'GitLab', 'Bitbucket'],
+  ['Docker', 'containers', 'conteneurs', 'containerization'],
+  ['Infrastructure as Code', 'IaC', 'Terraform'],
+  ['UX', 'User Experience', 'expérience utilisateur'],
+  ['UI', 'User Interface', 'interface utilisateur'],
+  ['Search Engine Optimization', 'SEO', 'référencement'],
+  ['Customer Relationship Management', 'CRM', 'Salesforce', 'HubSpot'],
+  ['Enterprise Resource Planning', 'ERP', 'SAP'],
+  ['Business Intelligence', 'BI', 'Power BI', 'Tableau'],
+  ['Key Performance Indicators', 'KPI', 'KPIs', 'indicateurs de performance'],
+  ['Project Management', 'gestion de projet', 'chef de projet', 'project manager'],
+  ['Product Management', 'product manager', 'product owner', 'PO'],
+  ['Unit testing', 'tests unitaires', 'Jest', 'pytest', 'JUnit'],
+  ['Object-Oriented Programming', 'OOP', 'POO', 'programmation orientée objet'],
+  ['Microservices', 'micro-services', 'microservice'],
+  ['English', 'anglais', 'Englisch', 'inglés', 'inglese'],
+  ['French', 'français', 'Französisch', 'francés', 'francese'],
+  ['German', 'allemand', 'Deutsch', 'alemán', 'tedesco'],
+  ['Spanish', 'espagnol', 'Spanisch', 'español', 'spagnolo'],
+  ['Bachelor', 'Licence', 'BSc', 'B.Sc', 'Bachelor\'s degree'],
+  ['Master', 'MSc', 'M.Sc', 'Master\'s degree', 'Diplôme d\'ingénieur', 'engineering degree'],
+  ['PhD', 'Ph.D', 'doctorat', 'doctorate'],
+];
+
+const SYNONYMS = new Map<string, string[]>();
+for (const group of SYNONYM_GROUPS) for (const name of group) SYNONYMS.set(compact(name), group);
+
+/** The term and every equivalent name for it. */
+export const equivalents = (term: string): string[] => {
+  const group = SYNONYMS.get(compact(term));
+  return group ? [term, ...group.filter((g) => compact(g) !== compact(term))] : [term];
+};
+
+/** Does the CV text contain this term or one of its synonyms (accents, case, dots and spaces ignored)? */
 export function containsTerm(text: string, term: string): boolean {
+  return equivalents(term).some((name) => containsExact(text, name));
+}
+
+function containsExact(text: string, term: string): boolean {
   const t = compact(term);
   if (!t) return false;
   if (t.length <= 3) {

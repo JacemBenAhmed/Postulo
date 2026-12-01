@@ -87,3 +87,94 @@ async def interview_prep(ctx: RunContext, data: dict[str, Any]) -> dict:
         "provider": provider,
         "model": result.model,
     }
+
+
+# --------------------------------------------------------------------------- mock interview
+MOCK_SYSTEM = """You are the hiring manager for this job, running a realistic interview, one question at a time.
+
+Each turn you receive the conversation so far. Then:
+1. If there is a last answer, give honest, specific feedback on it as an interview coach:
+   - score 1–5 (3 = acceptable, 5 = excellent and concrete);
+   - which STAR parts it covered (situation, task, action, result);
+   - strengths (max 2) and improvements (max 3), each one short and concrete;
+   - "betterAnswer": a stronger version of THEIR answer in 3–5 sentences, using only facts from their answer,
+     CV and profile. Never invent numbers or events; if a result is missing, show where one would go in [brackets].
+2. Ask the next question (unless the interview is over): vary the type (motivation, technical from the job's
+   must-haves, behavioral, situational, about the company). Follow up on a vague answer when it matters.
+   One question only, as you would say it out loud.
+3. When asked to finish (or after 8 questions), set "nextQuestion" to null and write "summary": 3–5 sentences
+   on how they did overall, their best moment, and the 2 things to practise.
+
+Answer with ONE JSON object:
+{"feedback": null | {"score": 1-5, "star": {"situation": bool, "task": bool, "action": bool, "result": bool},
+  "strengths": string[], "improve": string[], "betterAnswer": string},
+ "nextQuestion": string|null, "summary": string|null}
+Write every text value in {language}."""
+
+MAX_QUESTIONS = 8
+
+
+def _mock_prompt(data: dict[str, Any]) -> str:
+    parts = [f"Company: {data['company']}", f"Role: {data['role']}"]
+    if data.get("jobDescription"):
+        parts.append(f'Job description:\n"""\n{data["jobDescription"][:8000]}\n"""')
+    if data.get("cvLatex"):
+        parts.append(f'Candidate CV (plain text):\n"""\n{latex_to_text(data["cvLatex"], limit=8000)}\n"""')
+    if data.get("profile"):
+        parts.append(f'Candidate master profile:\n"""\n{data["profile"][:6000]}\n"""')
+    history = data.get("history") or []
+    if history:
+        lines = []
+        for i, turn in enumerate(history, 1):
+            lines.append(f"Q{i}: {turn['question']}\nA{i}: {turn['answer'] or '(no answer)'}")
+        parts.append("Interview so far:\n" + "\n\n".join(lines))
+        parts.append("Give feedback on the LAST answer (A%d)." % len(history))
+    else:
+        parts.append("The interview starts now: no feedback yet; open with a natural first question.")
+    if data.get("finish") or len(history) >= MAX_QUESTIONS:
+        parts.append("The interview ends after this answer: nextQuestion = null, write the summary.")
+    return "\n\n".join(parts)
+
+
+def _clean_feedback(v: Any) -> dict | None:
+    if not isinstance(v, dict):
+        return None
+    try:
+        score = max(1, min(5, int(v.get("score") or 3)))
+    except (TypeError, ValueError):
+        score = 3
+    star = v.get("star") if isinstance(v.get("star"), dict) else {}
+    return {
+        "score": score,
+        "star": {k: bool(star.get(k)) for k in ("situation", "task", "action", "result")},
+        "strengths": _strs(v.get("strengths"), 2),
+        "improve": _strs(v.get("improve"), 3),
+        "betterAnswer": str(v.get("betterAnswer") or "").strip(),
+    }
+
+
+async def mock_interview(ctx: RunContext, data: dict[str, Any]) -> dict:
+    language = "French" if data.get("language") == "fr" else "English"
+    history = data.get("history") or []
+    ending = bool(data.get("finish")) or len(history) >= MAX_QUESTIONS
+    # Conversational and short: Groq first (fast).
+    order: list[Provider] = ["groq", "gemini"]
+    result, provider = await generate_with_fallback(
+        ctx,
+        order,
+        GenerateOptions(system=MOCK_SYSTEM.replace("{language}", language), prompt=_mock_prompt(data), json=True, temperature=0.5, max_output_tokens=2048),
+    )
+    raw = extract_json(result.text)
+    if not isinstance(raw, dict):
+        raise errors.bad_output(provider)
+    next_q = None if ending else (str(raw.get("nextQuestion") or "").strip() or None)
+    summary = str(raw.get("summary") or "").strip() or None
+    if not next_q and not summary:
+        raise errors.bad_output(provider)
+    return {
+        "feedback": _clean_feedback(raw.get("feedback")) if history else None,
+        "nextQuestion": next_q,
+        "summary": summary if ending or not next_q else None,
+        "provider": provider,
+        "model": result.model,
+    }

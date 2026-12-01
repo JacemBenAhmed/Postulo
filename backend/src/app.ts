@@ -6,13 +6,17 @@ import { registerErrorHandler } from './lib/errors';
 import { agendaRoutes } from './modules/agenda/routes';
 import { applicationRoutes } from './modules/applications/routes';
 import { authRoutes } from './modules/auth/routes';
+import { documentRoutes } from './modules/cvs/documents';
 import { cvRoutes } from './modules/cvs/routes';
 import { emailRoutes } from './modules/emails/routes';
+import { jobRoutes } from './modules/jobs/routes';
 import { keyRoutes } from './modules/keys/routes';
 import { KeyStore } from './modules/keys/store';
 import { latexRoutes } from './modules/latex/routes';
 import { profileRoutes } from './modules/profile/routes';
+import { publicRoutes } from './modules/public/routes';
 import { researchRoutes } from './modules/research/routes';
+import { usageRoutes } from './modules/usage/routes';
 
 export interface AppOptions {
   db: Db;
@@ -49,10 +53,15 @@ export async function buildApp({ db, secret, version, logger = true }: AppOption
   await app.register(researchRoutes, { db, keys });
   await app.register(cvRoutes, { db, keys });
   await app.register(latexRoutes, { db });
-  await app.register(profileRoutes, { db });
+  await app.register(profileRoutes, { db, keys });
   await app.register(applicationRoutes, { db, keys });
   await app.register(emailRoutes, { db, keys });
   await app.register(agendaRoutes, { db });
+  await app.register(documentRoutes, { db, keys });
+  await app.register(jobRoutes, { db });
+  await app.register(usageRoutes, { db });
+  // No login: secret links (shared CV, calendar feed).
+  await app.register(publicRoutes, { db });
 
   return app;
 }

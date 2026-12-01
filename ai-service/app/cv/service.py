@@ -17,7 +17,11 @@ SYSTEM = r"""You are an expert CV writer and LaTeX editor. You edit the user's L
 Hard rules:
 - Honesty: never invent jobs, employers, degrees, dates, numbers, skills, tools or achievements.
   You may reorder, rephrase, shorten, emphasise, translate, or remove content. You may surface a skill
-  only if the CV already shows it somewhere.
+  only if the CV already shows it somewhere, or the candidate's MASTER PROFILE (when given) lists it.
+- Master profile: verified facts about the candidate (all their experiences, projects, bullets, skills).
+  When tailoring, you may bring in an experience, project, bullet or skill from it that fits the job better
+  than what the CV has (rewritten in the CV's style and language, using the template's own macros). Take
+  nothing from anywhere else.
 - The result must compile: balanced braces and environments, the same document class, no new packages
   beyond common ones (geometry, hyperref, enumitem, titlesec, xcolor, fontenc, inputenc, babel).
   Escape special characters (& % $ # _ { } ~ ^) in text.
@@ -27,7 +31,8 @@ Hard rules:
 
 Answer in exactly this format and nothing else:
 CHANGES:
-- <one short line per change, at most 8 lines>
+- <one short line per change, at most 8 lines; start a line with "From profile:" when the change brings
+  in something from the master profile>
 ```latex
 <the complete edited document, from \documentclass to \end{document}>
 ```"""
@@ -39,10 +44,25 @@ TAILOR_INSTRUCTION = (
 )
 
 
-def _prompt(latex: str, instruction: str, job_description: str | None) -> str:
-    parts = [f"Instruction: {instruction.strip()}"]
+def _prompt(
+    latex: str,
+    instruction: str,
+    job_description: str | None,
+    profile: str | None = None,
+    history: list[dict] | None = None,
+) -> str:
+    parts: list[str] = []
+    if history:
+        earlier = "\n".join(
+            f"- You were asked: {h.get('instruction', '')[:300]} -> you changed: {'; '.join(h.get('changes') or [])[:400]}"
+            for h in history[-6:]
+        )
+        parts.append("Earlier requests in this conversation (already applied to the CV below):\n" + earlier)
+    parts.append(f"Instruction: {instruction.strip()}")
     if job_description and job_description.strip():
         parts.append(f'Job description:\n"""\n{job_description.strip()[:12000]}\n"""')
+    if profile and profile.strip():
+        parts.append(f'MASTER PROFILE (verified facts you may use):\n"""\n{profile.strip()[:14000]}\n"""')
     parts.append(f"Current CV (LaTeX):\n```latex\n{latex}\n```")
     return "\n\n".join(parts)
 
@@ -65,7 +85,14 @@ def parse_edit(text: str) -> tuple[str, list[str]] | None:
     return latex, changes
 
 
-async def edit_cv(ctx: RunContext, latex: str, instruction: str | None, job_description: str | None) -> dict:
+async def edit_cv(
+    ctx: RunContext,
+    latex: str,
+    instruction: str | None,
+    job_description: str | None,
+    profile: str | None = None,
+    history: list[dict] | None = None,
+) -> dict:
     tailoring = bool(job_description and job_description.strip())
     instruction = (instruction or "").strip() or (TAILOR_INSTRUCTION if tailoring else "")
     if not instruction:
@@ -77,7 +104,7 @@ async def edit_cv(ctx: RunContext, latex: str, instruction: str | None, job_desc
         order,
         GenerateOptions(
             system=SYSTEM,
-            prompt=_prompt(latex, instruction, job_description),
+            prompt=_prompt(latex, instruction, job_description, profile, history),
             temperature=0.2,
             max_output_tokens=16384,
         ),
@@ -86,9 +113,11 @@ async def edit_cv(ctx: RunContext, latex: str, instruction: str | None, job_desc
     if parsed is None:
         raise errors.bad_output(provider)
     new_latex, changes = parsed
+    from_profile = [re.sub(r"^from profile:\s*", "", c, flags=re.I) for c in changes if re.match(r"^from profile:", c, re.I)]
     return {
         "latex": new_latex,
         "changes": changes or ["Edited as instructed"],
+        "fromProfile": from_profile,
         "unchanged": new_latex.strip() == latex.strip(),
         "provider": provider,
         "model": result.model,

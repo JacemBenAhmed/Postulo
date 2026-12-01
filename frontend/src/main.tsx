@@ -10,6 +10,11 @@ import { queryClient } from '@/lib/queries';
 import { useApplyTheme } from '@/lib/ui-store';
 import Login from '@/pages/auth/Login';
 import Register from '@/pages/auth/Register';
+import Recover from '@/pages/auth/Recover';
+import Brief from '@/pages/application/Brief';
+import Insights from '@/pages/Insights';
+import Offers from '@/pages/Offers';
+import SharedCv from '@/pages/SharedCv';
 import Agenda from '@/pages/Agenda';
 import ApplicationDetail from '@/pages/ApplicationDetail';
 import Dashboard from '@/pages/Dashboard';
@@ -41,8 +46,12 @@ const router = createBrowserRouter([
     children: [
       { path: '/login', element: <Login /> },
       { path: '/register', element: <Register /> },
+      { path: '/recover', element: <Recover /> },
     ],
   },
+  // Without the app shell: a shared CV (public), the printable interview brief.
+  { path: '/s/:token', element: <SharedCv /> },
+  { path: '/applications/:id/brief', element: <Brief /> },
   {
     path: '/',
     element: <AppShell />,
@@ -57,6 +66,8 @@ const router = createBrowserRouter([
       { path: 'agenda', element: <Agenda /> },
       { path: 'applications/:id', element: <ApplicationDetail /> },
       { path: 'emails', element: <Emails /> },
+      { path: 'insights', element: <Insights /> },
+      { path: 'offers', element: <Offers /> },
       { path: 'profile', element: <Profile /> },
       { path: 'templates', element: <Templates /> },
       {

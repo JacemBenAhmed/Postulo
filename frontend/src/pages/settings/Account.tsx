@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { Avatar } from '@/components/Avatar';
 import { Card } from '@/components/Page';
+import { ChangePasswordCard, DataCard } from '@/components/AccountSecurity';
+import { RecoveryCodesCard } from '@/components/RecoveryCodes';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Input';
 import { useMe, useUpdateAccount } from '@/lib/queries';
@@ -21,6 +23,7 @@ export default function Account() {
   };
 
   return (
+    <div className="space-y-6">
     <Card title={t('Your account')} description={t('How you appear in Postulo.')}>
       <form onSubmit={submit} className="space-y-5">
         <div className="flex items-center gap-4">
@@ -41,5 +44,9 @@ export default function Account() {
         </Button>
       </form>
     </Card>
+    <ChangePasswordCard />
+    <RecoveryCodesCard />
+    <DataCard />
+    </div>
   );
 }

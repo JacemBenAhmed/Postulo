@@ -135,6 +135,88 @@ const MIGRATIONS: string[] = [
     created_at     TEXT NOT NULL
   );
   CREATE INDEX checks_user ON application_checks(user_id, date);`,
+  /* 7: master profile, gap decisions, CV snapshots, shares, letters, offers, recovery codes,
+        calendar feed, AI usage and cache */ `
+  CREATE TABLE profile_items (
+    id           TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind         TEXT NOT NULL,
+    title        TEXT NOT NULL,
+    organization TEXT,
+    location     TEXT,
+    start_date   TEXT,
+    end_date     TEXT,
+    description  TEXT,
+    bullets_json TEXT NOT NULL DEFAULT '[]',
+    skills_json  TEXT NOT NULL DEFAULT '[]',
+    tags_json    TEXT NOT NULL DEFAULT '[]',
+    level        TEXT,
+    position     INTEGER NOT NULL DEFAULT 0,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+  );
+  CREATE INDEX profile_items_user ON profile_items(user_id, kind, position);
+  CREATE TABLE gap_decisions (
+    user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    term_key   TEXT NOT NULL,
+    term       TEXT NOT NULL,
+    decision   TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, term_key)
+  );
+  CREATE TABLE cv_snapshots (
+    id             TEXT PRIMARY KEY,
+    user_id        TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    cv_id          TEXT REFERENCES cvs(id) ON DELETE SET NULL,
+    application_id TEXT REFERENCES applications(id) ON DELETE CASCADE,
+    title          TEXT NOT NULL,
+    source         TEXT NOT NULL,
+    pdf            BLOB,
+    note           TEXT,
+    created_at     TEXT NOT NULL
+  );
+  CREATE INDEX snapshots_cv ON cv_snapshots(cv_id, created_at);
+  CREATE INDEX snapshots_app ON cv_snapshots(application_id, created_at);
+  CREATE TABLE cv_shares (
+    token          TEXT PRIMARY KEY,
+    user_id        TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    cv_id          TEXT NOT NULL REFERENCES cvs(id) ON DELETE CASCADE,
+    created_at     TEXT NOT NULL,
+    revoked_at     TEXT,
+    views          INTEGER NOT NULL DEFAULT 0,
+    last_viewed_at TEXT
+  );
+  CREATE INDEX shares_cv ON cv_shares(cv_id);
+  ALTER TABLE cvs ADD COLUMN kind TEXT NOT NULL DEFAULT 'cv';
+  ALTER TABLE applications ADD COLUMN salary TEXT;
+  ALTER TABLE applications ADD COLUMN offer_json TEXT;
+  ALTER TABLE applications ADD COLUMN follow_up_count INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN calendar_token TEXT;
+  CREATE TABLE user_tokens (
+    token_hash TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    purpose    TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at    TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX user_tokens_user ON user_tokens(user_id, purpose);
+  CREATE TABLE ai_usage (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider   TEXT NOT NULL,
+    feature    TEXT NOT NULL,
+    ok         INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX ai_usage_user ON ai_usage(user_id, created_at);
+  CREATE TABLE ai_cache (
+    user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    key        TEXT NOT NULL,
+    value_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, key)
+  );`,
 ];
 
 export type Db = DatabaseSync;

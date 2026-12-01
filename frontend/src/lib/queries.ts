@@ -34,8 +34,20 @@ import type {
   ResearchResult,
   ResearchSummary,
   User,
+  AiUsage,
+  CvShare,
+  CvSnapshot,
+  DuplicateMatch,
+  FetchedJob,
+  GapDecision,
+  GapReport,
+  Insights,
+  MockTurn,
+  ProfileItem,
+  ProfileItemInput,
 } from '@/lib/contracts';
 import { api, ApiError } from './api';
+import { useRecoveryCodes } from './recovery-store';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -85,8 +97,12 @@ export function useLogin() {
 export function useRegister() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: RegisterInput) => api<{ user: User }>('/auth/register', { method: 'POST', json: input }),
-    onSuccess: ({ user }) => qc.setQueryData(qk.me, user),
+    mutationFn: (input: RegisterInput) => api<{ user: User; recoveryCodes: string[] }>('/auth/register', { method: 'POST', json: input }),
+    onSuccess: ({ user, recoveryCodes }) => {
+      // Shown once, right after sign-up (see RecoveryCodesDialog in the app shell).
+      useRecoveryCodes.getState().show(recoveryCodes);
+      qc.setQueryData(qk.me, user);
+    },
   });
 }
 
@@ -172,8 +188,8 @@ export function useResearchItem(id: string | null) {
 export function useRunResearch() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: ResearchRequest) =>
-      api<{ result: ResearchResult }>('/research', { method: 'POST', json: input }),
+    mutationFn: (input: ResearchRequest & { force?: boolean }) =>
+      api<{ result: ResearchResult; cached?: boolean }>('/research', { method: 'POST', json: input }),
     onSuccess: ({ result }) => {
       qc.setQueryData(qk.researchItem(result.id), result);
       qc.invalidateQueries({ queryKey: qk.research });
@@ -398,6 +414,7 @@ export function useInterviewPrep() {
   return useMutation({
     mutationFn: ({ id, language }: { id: string; language: Language }) =>
       api<{ result: InterviewPrep }>(`/applications/${id}/interview-prep`, { method: 'POST', json: { language } }),
+    onSuccess: ({ result }, { id }) => qc.setQueryData(['interview-prep', id], result),
     onSettled: () => qc.invalidateQueries({ queryKey: qk.keys }),
   });
 }
@@ -520,5 +537,268 @@ export function useCheckApplication() {
 export function useRestyleCv() {
   return useMutation({
     mutationFn: (input: CvConvertInput) => api<{ result: CvEditResult }>('/cvs/restyle', { method: 'POST', json: input }),
+  });
+}
+
+/* ---------------------------------------------------------------- account recovery & data */
+export function useRecover() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { email: string; code: string; password: string }) =>
+      api<{ user: User; codesLeft: number }>('/auth/recover', { method: 'POST', json: input }),
+    onSuccess: ({ user }) => qc.setQueryData(qk.me, user),
+  });
+}
+
+export function useRecoveryCodesLeft() {
+  return useQuery({ queryKey: ['recovery-codes'], queryFn: async () => (await api<{ left: number }>('/account/recovery-codes')).left });
+}
+
+export function useRegenerateCodes() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (password: string) => api<{ recoveryCodes: string[] }>('/account/recovery-codes', { method: 'POST', json: { password } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['recovery-codes'] }),
+  });
+}
+
+export function useChangePassword() {
+  return useMutation({ mutationFn: (input: { current: string; password: string }) => api('/account/password', { method: 'POST', json: input }) });
+}
+
+export function useDeleteAccount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (password: string) => api('/account', { method: 'DELETE', json: { password } }),
+    onSuccess: () => {
+      qc.clear();
+      qc.setQueryData(qk.me, null);
+    },
+  });
+}
+
+/* ---------------------------------------------------------------- master profile */
+export function useProfileItems() {
+  return useQuery({ queryKey: ['profile-items'], queryFn: async () => (await api<{ items: ProfileItem[] }>('/profile/items')).items });
+}
+
+const invalidateProfileItems = (qc: ReturnType<typeof useQueryClient>) => {
+  qc.invalidateQueries({ queryKey: ['profile-items'] });
+  qc.invalidateQueries({ queryKey: ['gaps'] });
+};
+
+export function useSaveProfileItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: Partial<ProfileItemInput> & { id?: string }) =>
+      id
+        ? api<{ item: ProfileItem }>(`/profile/items/${id}`, { method: 'PATCH', json: input })
+        : api<{ item: ProfileItem }>('/profile/items', { method: 'POST', json: input }),
+    onSuccess: () => invalidateProfileItems(qc),
+  });
+}
+
+export function useDeleteProfileItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(`/profile/items/${id}`, { method: 'DELETE' }),
+    onSuccess: () => invalidateProfileItems(qc),
+  });
+}
+
+export function useReorderProfileItems() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) => api<{ items: ProfileItem[] }>('/profile/items/reorder', { method: 'POST', json: { ids } }),
+    onSuccess: ({ items }) => qc.setQueryData(['profile-items'], items),
+  });
+}
+
+export function useImportProfile() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { cvId?: string; text?: string }) => api<{ items: ProfileItemInput[] }>('/profile/import', { method: 'POST', json: input }),
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.keys }),
+  });
+}
+
+export function useBulkSaveProfileItems() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { items: ProfileItemInput[]; replace?: boolean }) => api<{ items: ProfileItem[] }>('/profile/items/bulk', { method: 'POST', json: input }),
+    onSuccess: () => invalidateProfileItems(qc),
+  });
+}
+
+/* ---------------------------------------------------------------- gap report */
+export function useGaps(applicationId: string | undefined) {
+  return useQuery({
+    queryKey: ['gaps', applicationId],
+    queryFn: async () => (await api<{ report: GapReport | null }>(`/applications/${applicationId}/gaps`)).report,
+    enabled: Boolean(applicationId),
+  });
+}
+
+export function useDecideGap() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { term: string; decision: GapDecision | null }) => api('/gaps/decision', { method: 'POST', json: input }),
+    onSuccess: () => invalidateProfileItems(qc),
+  });
+}
+
+/* ---------------------------------------------------------------- snapshots & shares */
+export function useCvSnapshots(cvId: string | undefined) {
+  return useQuery({
+    queryKey: ['snapshots', 'cv', cvId],
+    queryFn: async () => (await api<{ items: CvSnapshot[] }>(`/cvs/${cvId}/snapshots`)).items,
+    enabled: Boolean(cvId),
+  });
+}
+
+export function useApplicationSnapshots(applicationId: string | undefined) {
+  return useQuery({
+    queryKey: ['snapshots', 'application', applicationId],
+    queryFn: async () => (await api<{ items: CvSnapshot[] }>(`/applications/${applicationId}/snapshots`)).items,
+    enabled: Boolean(applicationId),
+  });
+}
+
+export function useCreateSnapshot(cvId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { note?: string }) => api<{ snapshot: CvSnapshot }>(`/cvs/${cvId}/snapshots`, { method: 'POST', json: input }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['snapshots'] }),
+  });
+}
+
+export function useDeleteSnapshot() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(`/snapshots/${id}`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['snapshots'] }),
+  });
+}
+
+export const fetchSnapshot = (id: string) => api<{ snapshot: CvSnapshot & { source: string } }>(`/snapshots/${id}`);
+
+export function useCvShares(cvId: string | undefined) {
+  return useQuery({
+    queryKey: ['shares', cvId],
+    queryFn: async () => (await api<{ items: CvShare[] }>(`/cvs/${cvId}/shares`)).items,
+    enabled: Boolean(cvId),
+  });
+}
+
+export function useCreateShare(cvId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<{ share: CvShare }>(`/cvs/${cvId}/shares`, { method: 'POST', json: {} }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['shares', cvId] }),
+  });
+}
+
+export function useRevokeShare(cvId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (token: string) => api(`/shares/${token}`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['shares', cvId] }),
+  });
+}
+
+/* ---------------------------------------------------------------- imports */
+export function useFetchJob() {
+  return useMutation({ mutationFn: (url: string) => api<{ job: FetchedJob }>('/jobs/fetch', { method: 'POST', json: { url } }) });
+}
+
+export function useDocxText() {
+  return useMutation({ mutationFn: (dataUrl: string) => api<{ text: string }>('/import/docx', { method: 'POST', json: { dataUrl } }) });
+}
+
+export function useImportCv() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { title: string; text: string; options: TemplateOptions; fillProfile: boolean }) =>
+      api<{ cv: Cv; changes: string[]; profileItems: number }>('/cvs/import', { method: 'POST', json: input }),
+    onSuccess: ({ cv }) => {
+      qc.setQueryData(qk.cv(cv.id), cv);
+      qc.invalidateQueries({ queryKey: qk.cvs, exact: true });
+      qc.invalidateQueries({ queryKey: ['profile-items'] });
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.keys }),
+  });
+}
+
+export function useDuplicates(input: { company: string; role: string; url?: string; exclude?: string }) {
+  const params = new URLSearchParams({ company: input.company, role: input.role, url: input.url ?? '', ...(input.exclude ? { exclude: input.exclude } : {}) });
+  return useQuery({
+    queryKey: ['duplicates', params.toString()],
+    queryFn: async () => (await api<{ items: DuplicateMatch[] }>(`/applications/duplicates?${params}`)).items,
+    enabled: input.company.trim().length >= 2 || Boolean(input.url),
+    staleTime: 10_000,
+  });
+}
+
+/* ---------------------------------------------------------------- applications: extras */
+export function useFollowUpSent() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<{ application: Application }>(`/applications/${id}/follow-up-sent`, { method: 'POST', json: {} }),
+    onSuccess: ({ application }) => {
+      qc.setQueryData(['applications', application.id], application);
+      qc.invalidateQueries({ queryKey: ['applications'], exact: true });
+      qc.invalidateQueries({ queryKey: ['stats'] });
+    },
+  });
+}
+
+export function useCoverLetter() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: { id: string; instructions?: string }) =>
+      api<{ cv: Cv }>(`/applications/${id}/cover-letter`, { method: 'POST', json: input }),
+    onSuccess: ({ cv }) => {
+      qc.setQueryData(qk.cv(cv.id), cv);
+      qc.invalidateQueries({ queryKey: qk.cvs, exact: true });
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.keys }),
+  });
+}
+
+export function useSavedInterviewPrep(id: string | undefined) {
+  return useQuery({
+    queryKey: ['interview-prep', id],
+    queryFn: async () => (await api<{ result: InterviewPrep | null }>(`/applications/${id}/interview-prep`)).result,
+    enabled: Boolean(id),
+  });
+}
+
+export function useMockInterview() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: { id: string; language: Language; history: { question: string; answer: string }[]; finish?: boolean }) =>
+      api<{ result: MockTurn }>(`/applications/${id}/mock-interview`, { method: 'POST', json: input }),
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.keys }),
+  });
+}
+
+export function useInsights() {
+  return useQuery({ queryKey: ['insights'], queryFn: () => api<Insights>('/insights') });
+}
+
+/* ---------------------------------------------------------------- usage & calendar */
+export function useAiUsage() {
+  return useQuery({ queryKey: ['usage'], queryFn: () => api<AiUsage>('/usage') });
+}
+
+export function useCalendarFeed(enabled: boolean) {
+  return useQuery({ queryKey: ['calendar-feed'], queryFn: () => api<{ url: string }>('/calendar'), enabled, staleTime: Infinity });
+}
+
+export function useRotateCalendarFeed() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<{ url: string }>('/calendar/rotate', { method: 'POST', json: {} }),
+    onSuccess: (data) => qc.setQueryData(['calendar-feed'], data),
   });
 }

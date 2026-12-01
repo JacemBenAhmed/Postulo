@@ -60,7 +60,25 @@ LaTeX packages (about a minute); then 5–10 seconds.
 | `POST /emails/generate`, `GET /emails` | Write an email (application, follow-up, thank-you) via the ai-service; history |
 | `POST /jobs/analyze` | Job description → company, role, location, must-haves… (via the ai-service) |
 | `POST /cvs/ai-edit` | AI edit or tailor-to-job (forwarded to the ai-service) |
-| `POST /research`, `GET /research`, `GET/DELETE /research/:id` | Company & recruiter research and history |
+| `POST /research`, `GET /research`, `GET/DELETE /research/:id` | Company & recruiter research and history (same company within 7 days: answered from history unless `force`) |
+| `POST /auth/recover`, `GET/POST /account/recovery-codes` | Forgotten password without email: 8 one-time recovery codes given at sign-up (only hashes stored); make a new set with the password |
+| `POST /account/password`, `GET /account/export`, `DELETE /account` | Change password, export all data (JSON), delete the account |
+| `GET/POST /profile/items`, `PATCH/DELETE /profile/items/:id`, `POST /profile/items/bulk`, `/profile/items/reorder`, `/profile/import` | Master profile: experiences, projects, skills… (AI import from a CV, reviewed before saving) |
+| `GET /applications/:id/gaps`, `POST /gaps/decision` | Gap report: each requirement in the CV / only in the profile / missing; "I have it", "learning", "skip" |
+| `GET/POST /cvs/:id/snapshots`, `GET /applications/:id/snapshots`, `GET/DELETE /snapshots/:id`, `GET /snapshots/:id/pdf` | CV versions; the exact CV is frozen when an application is sent |
+| `GET/POST /cvs/:id/shares`, `DELETE /shares/:token`; public `GET /public/cv/:token[/pdf]` | Read-only CV links with a view count |
+| `POST /jobs/fetch` | A job offer's text from its link (schema.org JobPosting, else page text). SSRF-guarded |
+| `POST /import/docx`, `POST /cvs/import` | Word file → text; CV text (PDF/Word) → a CV in a Postulo template (AI) |
+| `GET /applications/duplicates` | Same company / similar role already in the tracker |
+| `POST /applications/:id/follow-up-sent` | Counts a follow-up and plans the next one from the profile's sequence |
+| `POST /applications/:id/cover-letter` | AI cover letter, laid out in the CV's template (saved as a `letter` document) |
+| `GET/POST /applications/:id/interview-prep`, `POST /applications/:id/mock-interview` | Saved interview prep; AI mock interviewer with feedback per answer |
+| `GET /insights` | What gets interviews: rates by match score, day, follow-ups, layout, country, email |
+| `GET /usage` | AI calls per provider and feature (today, 7 and 30 days) |
+| `GET /calendar`, `POST /calendar/rotate`; public `GET /public/calendar/:token.ics` | Agenda as a private iCalendar feed |
+
+Postulo sends no email. A user who lost both their password and their recovery codes can be given a temporary
+password by the server's admin: `npm run reset-password -- user@example.com`.
 
 ## Structure
 
@@ -70,6 +88,6 @@ LaTeX packages (about a minute); then 5–10 seconds.
 | `src/config.ts` | Settings from `.env` |
 | `src/contracts.ts` | API types and Zod schemas (copied in `frontend/src/lib/contracts.ts`: keep in sync) |
 | `src/db/` | SQLite connection and numbered migrations |
-| `src/lib/` | `ai-client` (calls the ai-service), `crypto` (encryption, passwords, tokens), `errors`, `rate-limit` |
-| `src/modules/` | One folder per area: `auth`, `keys`, `cvs` (+ templates), `latex` (+ SyncTeX), `applications` (+ stats), `profile`, `emails` (+ job analysis), `research` |
+| `src/lib/` | `ai-client` (calls the ai-service), `crypto` (encryption, passwords, tokens), `errors`, `rate-limit`, `cache` (AI answers), `safe-fetch` (SSRF-safe page fetch), `docx` |
+| `src/modules/` | One folder per area: `auth`, `keys`, `cvs` (+ templates, documents: snapshots, shares, imports, letters), `latex` (+ SyncTeX), `applications` (+ stats, gaps, insights), `profile` (+ master profile items), `emails` (+ job analysis), `research`, `jobs` (URL import), `usage` (+ calendar), `public` |
 | `scripts/setup-latex.mjs` | Tectonic installer |

@@ -62,4 +62,6 @@ export const config = {
   /** Explicit LaTeX engine path; otherwise backend/tools/tectonic or PATH is searched (see modules/latex). */
   latexEngine: read('LATEX_ENGINE'),
   toolsDir: resolve(SERVICE_DIR, 'tools'),
+  /** Public address of the web app, used in the calendar feed link. */
+  appUrl: (read('APP_URL') ?? `http://localhost:${read('FRONTEND_PORT') ?? 5173}`).replace(/\/$/, ''),
 } as const;

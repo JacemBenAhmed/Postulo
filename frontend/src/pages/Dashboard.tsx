@@ -20,6 +20,8 @@ import {
   ShieldCheck,
   Target,
   type LucideIcon,
+  Archive,
+  TrendingUp,
 } from 'lucide-react';
 import type { DashboardStats } from '@/lib/contracts';
 import { Card, EmptyState, Page } from '@/components/Page';
@@ -223,6 +225,9 @@ function useNextActions(stats: DashboardStats): Action[] {
   for (const a of stats.staleSaved.slice(0, 2)) {
     actions.push({ icon: Send, tone: 'info', title: t('Send your {company} application', { company: a.company }), text: t('Saved {when}. Early applicants get more attention.', { when: relativeDay(a.createdAt) }), to: `/applications/${a.id}`, cta: t('Open') });
   }
+  for (const a of stats.toClose.slice(0, 2)) {
+    actions.push({ icon: Archive, tone: 'info', title: t('Close the {company} application?', { company: a.company }), text: t('No answer since {when}, all follow-ups sent. Mark it rejected and move on.', { when: relativeDay(a.appliedAt!) }), to: `/applications/${a.id}`, cta: t('Open') });
+  }
   if (stats.cvCount === 0) actions.push({ icon: FileText, tone: 'brand', title: t('Create your CV'), text: t('Start from your target country.'), to: '/templates', cta: t('Templates') });
   if (stats.sentToday < stats.dailyGoal) {
     actions.push({ icon: Target, tone: 'brand', title: t('{n} more to reach today\'s goal', { n: stats.dailyGoal - stats.sentToday }), text: t('Paste a job offer: Postulo reads it for you.'), to: '/new', cta: t('New application') });
@@ -420,6 +425,8 @@ function Body({ stats, tip }: { stats: DashboardStats; tip: string }) {
               { to: '/emails?tab=history', icon: Mail, label: t('Emails'), n: stats.emailCount },
               { to: '/research', icon: Building2, label: t('Companies researched'), n: stats.researchCount },
               { to: '/templates?tab=guide', icon: Globe2, label: t('Country guide'), n: null },
+              { to: '/insights', icon: TrendingUp, label: t('What works for you'), n: null },
+              { to: '/offers', icon: Target, label: t('Compare offers'), n: stats.byStatus.offer || null },
             ].map((x) => (
               <Link key={x.to} to={x.to} className="flex items-center gap-3 rounded-lg border border-border p-3 hover:bg-surface-2">
                 <x.icon className="size-4 shrink-0 text-brand" />

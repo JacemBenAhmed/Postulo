@@ -74,6 +74,20 @@ export interface User {
   createdAt: string;
 }
 
+/** Forgotten password: no email needed, one of the recovery codes given at sign-up proves it's you. */
+export const recoverAccountSchema = z.object({
+  email: z.email('Enter a valid email').trim().toLowerCase(),
+  code: z.string().trim().min(8, 'Enter one of your recovery codes').max(40),
+  password: z.string().min(8, 'At least 8 characters').max(200),
+});
+/** New recovery codes (the old ones stop working); needs the password. */
+export const regenerateCodesSchema = z.object({ password: z.string().min(1, 'Enter your password') });
+export const changePasswordSchema = z.object({
+  current: z.string().min(1, 'Enter your current password'),
+  password: z.string().min(8, 'At least 8 characters').max(200),
+});
+export const deleteAccountSchema = z.object({ password: z.string().min(1, 'Enter your password') });
+
 /* ----------------------------------------------------------------------------
    AI providers and per-user keys
    -------------------------------------------------------------------------- */
@@ -130,8 +144,10 @@ export const researchRequestSchema = z.object({
   website: z.string().trim().max(200).optional().or(z.literal('')),
   role: z.string().trim().max(160).optional().or(z.literal('')),
   location: z.string().trim().max(120).optional().or(z.literal('')),
+  /** Run a new search even if the same company was researched in the last 7 days. */
+  force: z.boolean().optional(),
 });
-export type ResearchRequest = z.infer<typeof researchRequestSchema>;
+export type ResearchRequest = Omit<z.infer<typeof researchRequestSchema>, 'force'>;
 
 export interface ScoreReason {
   /** Points this check added or removed. */
@@ -426,9 +442,13 @@ export interface CvReview {
 /* ----------------------------------------------------------------------------
    CVs (LaTeX documents) and AI edits
    -------------------------------------------------------------------------- */
+export type CvKind = 'cv' | 'letter';
+
 export interface CvSummary {
   id: string;
   title: string;
+  /** A CV or a cover letter (both are LaTeX documents compiled the same way). */
+  kind: CvKind;
   updatedAt: string;
   createdAt: string;
 }
@@ -479,8 +499,12 @@ export const cvEditSchema = z.object({
   source: z.string().min(20).max(60_000),
   instruction: z.string().trim().max(2000).optional(),
   jobDescription: z.string().trim().max(20_000).optional(),
+  /** Let the AI bring in facts from the master profile (experiences, projects, skills). */
+  useProfile: z.boolean().default(true),
+  /** Earlier turns of the conversation with the AI about this CV, oldest first. */
+  history: z.array(z.object({ instruction: z.string().max(2000), changes: z.array(z.string().max(300)).max(10) })).max(10).optional(),
 });
-export type CvEditInput = z.infer<typeof cvEditSchema>;
+export type CvEditInput = z.input<typeof cvEditSchema>;
 
 export interface CvEditResult {
   latex: string;
@@ -488,6 +512,8 @@ export interface CvEditResult {
   unchanged: boolean;
   provider: AiProviderId;
   model: string;
+  /** Facts taken from the master profile, when the AI used it. */
+  fromProfile?: string[];
 }
 
 /* ----------------------------------------------------------------------------
@@ -551,6 +577,8 @@ export const applicationInputSchema = z.object({
   appliedAt: optionalDate,
   followUpAt: optionalDate,
   analysis: z.unknown().optional().nullable(),
+  salary: optionalText(120),
+  offer: z.lazy(() => offerSchema).optional().nullable(),
 });
 export type ApplicationInput = z.infer<typeof applicationInputSchema>;
 export const applicationPatchSchema = applicationInputSchema.partial();
@@ -571,9 +599,30 @@ export interface Application {
   appliedAt: string | null;
   followUpAt: string | null;
   analysis: JobAnalysis | null;
+  /** Salary range advertised or discussed. */
+  salary: string | null;
+  /** Details of an offer received, to compare offers. */
+  offer: Offer | null;
+  /** Follow-ups already sent for this application. */
+  followUpCount: number;
   createdAt: string;
   updatedAt: string;
 }
+
+export const offerSchema = z.object({
+  baseSalary: z.number().min(0).max(100_000_000).nullable().optional(),
+  currency: z.string().trim().max(8).nullable().optional(),
+  bonus: z.string().trim().max(200).nullable().optional(),
+  remoteDays: z.number().int().min(0).max(5).nullable().optional(),
+  vacationDays: z.number().int().min(0).max(100).nullable().optional(),
+  startDate: optionalDate,
+  deadline: optionalDate,
+  benefits: z.string().trim().max(1000).nullable().optional(),
+  /** How much you like it overall, 1–5. */
+  rating: z.number().int().min(1).max(5).nullable().optional(),
+  notes: z.string().trim().max(2000).nullable().optional(),
+});
+export type Offer = z.infer<typeof offerSchema>;
 
 export interface DashboardStats {
   total: number;
@@ -595,6 +644,8 @@ export interface DashboardStats {
   staleSaved: Application[];
   /** Applications at the interview stage. */
   interviews: Application[];
+  /** No answer long after applying and every follow-up sent: time to close them. */
+  toClose: Application[];
   /** Median days between applying and an answer; null without data. */
   medianDaysToAnswer: number | null;
   cvCount: number;
@@ -636,6 +687,10 @@ export const profileSchema = z.object({
   defaultLanguage: z.enum(LANGUAGES).default('fr'),
   dailyGoal: z.number().int().min(1).max(50).default(3),
   defaultCvId: optionalText(64),
+  /** Days between follow-ups after applying, e.g. [7, 7] = first at day 7, second at day 14. */
+  followUpSequence: z.array(z.number().int().min(1).max(60)).max(5).default([7, 7]),
+  /** No answer this many days after applying (and all follow-ups sent): suggest closing it. */
+  closeAfterDays: z.number().int().min(7).max(180).default(30),
 });
 export type Profile = z.infer<typeof profileSchema>;
 
@@ -777,4 +832,225 @@ export interface MatchScore {
   found: number;
   total: number;
   keywords: KeywordMatch[];
+}
+
+/* ----------------------------------------------------------------------------
+   Master profile: every experience, project and skill, once. Tailoring picks from it.
+   -------------------------------------------------------------------------- */
+export const PROFILE_ITEM_KINDS = ['experience', 'project', 'education', 'skill', 'certification', 'language'] as const;
+export type ProfileItemKind = (typeof PROFILE_ITEM_KINDS)[number];
+
+const shortList = (max: number, len: number) => z.array(z.string().trim().min(1).max(len)).max(max).default([]);
+
+export const profileItemSchema = z.object({
+  kind: z.enum(PROFILE_ITEM_KINDS),
+  title: z.string().trim().min(1, 'Give it a title').max(200),
+  organization: optionalText(200),
+  location: optionalText(120),
+  /** Free text such as "2023-04" or "Sept 2021". */
+  startDate: optionalText(20),
+  endDate: optionalText(20),
+  description: optionalText(4000),
+  /** Achievements, one per line. Alternative wordings of the same fact are welcome. */
+  bullets: shortList(30, 500),
+  skills: shortList(50, 60),
+  tags: shortList(20, 40),
+  /** Skill: "learning" keeps it off CVs. Language: CEFR level (B2, C1…) or "native". */
+  level: optionalText(40),
+});
+export type ProfileItemInput = z.infer<typeof profileItemSchema>;
+
+export interface ProfileItem extends ProfileItemInput {
+  id: string;
+  position: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const profileItemsBulkSchema = z.object({
+  items: z.array(profileItemSchema).min(1).max(150),
+  /** Delete the existing items first. */
+  replace: z.boolean().default(false),
+});
+
+/** Read a CV (one of yours, or pasted text) into profile items, for review before saving. */
+export const profileImportSchema = z.object({
+  cvId: z.string().max(64).optional(),
+  text: z.string().trim().max(60_000).optional(),
+});
+
+/* ----------------------------------------------------------------------------
+   Gap report: job requirements vs your CV and master profile
+   -------------------------------------------------------------------------- */
+export const GAP_DECISIONS = ['have', 'learning', 'skip'] as const;
+export type GapDecision = (typeof GAP_DECISIONS)[number];
+
+export interface GapItem {
+  term: string;
+  weight: KeywordMatch['weight'];
+  /** in_cv: the CV shows it · in_profile: only your profile has it (tailoring can add it) · missing: nowhere. */
+  status: 'in_cv' | 'in_profile' | 'missing';
+  decision: GapDecision | null;
+  /** The profile entry that shows it, when status is in_profile. */
+  profileItem: { id: string; title: string; kind: ProfileItemKind } | null;
+}
+
+export interface GapReport {
+  applicationId: string;
+  cvId: string | null;
+  cvTitle: string | null;
+  items: GapItem[];
+  inCv: number;
+  inProfile: number;
+  missing: number;
+}
+
+export const gapDecisionSchema = z.object({
+  term: z.string().trim().min(1).max(160),
+  /** null clears an earlier decision. */
+  decision: z.enum(GAP_DECISIONS).nullable(),
+});
+
+/* ----------------------------------------------------------------------------
+   CV snapshots: the exact version sent with an application, and saved versions
+   -------------------------------------------------------------------------- */
+export interface CvSnapshot {
+  id: string;
+  cvId: string | null;
+  applicationId: string | null;
+  title: string;
+  note: string | null;
+  hasPdf: boolean;
+  createdAt: string;
+}
+
+export const createSnapshotSchema = z.object({
+  note: optionalText(200),
+  applicationId: optionalText(64),
+});
+
+/* ----------------------------------------------------------------------------
+   Import: a job from its URL, a CV from a PDF / Word file
+   -------------------------------------------------------------------------- */
+export const jobFetchSchema = z.object({ url: z.url('Enter the full link (https://…)').max(2000) });
+
+export interface FetchedJob {
+  url: string;
+  title: string | null;
+  company: string | null;
+  location: string | null;
+  text: string;
+  /** json-ld: the page describes the job in structured data (reliable) · html: text of the page. */
+  source: 'json-ld' | 'html';
+}
+
+export const docxTextSchema = z.object({ dataUrl: z.string().max(14_000_000) });
+
+export const cvImportSchema = z.object({
+  title: z.string().trim().min(1).max(120).default('Imported CV'),
+  /** Plain text of the CV (read from the PDF or Word file). */
+  text: z.string().trim().min(80, 'Could not read enough text from this file').max(60_000),
+  options: templateOptionsSchema,
+  /** Also save its experiences, projects and skills to the master profile. */
+  fillProfile: z.boolean().default(true),
+});
+
+/* ----------------------------------------------------------------------------
+   Duplicates: same company (and similar role) already in the tracker
+   -------------------------------------------------------------------------- */
+export interface DuplicateMatch {
+  application: Application;
+  /** same_role: same company and a very similar title · same_company: another role there. */
+  kind: 'same_role' | 'same_company';
+}
+
+/* ----------------------------------------------------------------------------
+   Cover letters (LaTeX, styled like the CV)
+   -------------------------------------------------------------------------- */
+export const coverLetterSchema = z.object({
+  language: z.enum(CV_LANGUAGES).optional(),
+  instructions: optionalText(1000),
+});
+
+/* ----------------------------------------------------------------------------
+   Insights: what works, learned from your own results
+   -------------------------------------------------------------------------- */
+export interface InsightRow {
+  key: string;
+  label: string;
+  sent: number;
+  /** Any answer (interview, offer, rejection). */
+  answered: number;
+  /** Interview or offer. */
+  positive: number;
+  /** positive / sent, 0–100; null when too few to say. */
+  rate: number | null;
+}
+
+export interface Insights {
+  sent: number;
+  positive: number;
+  /** Groups with fewer applications than this have rate = null. */
+  minSample: number;
+  byScore: InsightRow[];
+  byLayout: InsightRow[];
+  byCountry: InsightRow[];
+  byWeekday: InsightRow[];
+  byFollowUps: InsightRow[];
+  byEmail: InsightRow[];
+  /** Job keywords your CV lacked, and how often that happened in rejected vs positive applications. */
+  missingInRejected: { term: string; rejected: number; positive: number }[];
+  tips: Bi[];
+}
+
+/* ----------------------------------------------------------------------------
+   Mock interview (AI interviewer, one question at a time)
+   -------------------------------------------------------------------------- */
+export const mockInterviewSchema = z.object({
+  language: z.enum(LANGUAGES).default('en'),
+  history: z
+    .array(z.object({ question: z.string().trim().max(1000), answer: z.string().trim().max(6000) }))
+    .max(12)
+    .default([]),
+  /** Stop after this answer and summarise. */
+  finish: z.boolean().default(false),
+});
+
+export interface MockFeedback {
+  /** 1–5. */
+  score: number;
+  star: { situation: boolean; task: boolean; action: boolean; result: boolean };
+  strengths: string[];
+  improve: string[];
+  betterAnswer: string;
+}
+
+export interface MockTurn {
+  feedback: MockFeedback | null;
+  nextQuestion: string | null;
+  /** Overall summary when the interview ends. */
+  summary: string | null;
+  provider: AiProviderId;
+  model: string;
+}
+
+/* ----------------------------------------------------------------------------
+   AI usage: calls per provider, to see free-tier limits coming
+   -------------------------------------------------------------------------- */
+export interface AiUsage {
+  providers: { provider: AiProviderId; today: number; failedToday: number; last7Days: number; last30Days: number }[];
+  byFeature: { feature: string; count: number }[];
+  days: { date: string; groq: number; gemini: number }[];
+}
+
+/* ----------------------------------------------------------------------------
+   Sharing a CV (read-only link) and the agenda as a calendar feed
+   -------------------------------------------------------------------------- */
+export interface CvShare {
+  token: string;
+  cvId: string;
+  createdAt: string;
+  revokedAt: string | null;
+  views: number;
+  lastViewedAt: string | null;
 }

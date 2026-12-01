@@ -10,6 +10,7 @@ import {
 } from '../../contracts';
 import { now, type Db } from '../../db';
 import { callAi, type KeyEvent } from '../../lib/ai-client';
+import { cacheGet, cacheKey, cacheSet } from '../../lib/cache';
 import { newId } from '../../lib/crypto';
 import { HttpError, parseBody } from '../../lib/errors';
 import { getApplication } from '../applications/routes';
@@ -123,7 +124,7 @@ export async function emailRoutes(app: FastifyInstance, { db, keys }: { db: Db; 
         instructions: input.instructions || null,
         appliedAt: application?.appliedAt ?? null,
       },
-      { onKeyEvents: (ev) => keys.applyEvents(userId, ev) },
+      { onKeyEvents: (ev) => keys.applyEvents(userId, ev, 'email') },
     );
 
     const email: GeneratedEmail = {
@@ -158,11 +159,15 @@ export async function emailRoutes(app: FastifyInstance, { db, keys }: { db: Db; 
   app.post('/api/jobs/analyze', async (req) => {
     const { jobDescription } = parseBody(analyzeJobSchema, req.body);
     const userId = req.user!.id;
+    const key = cacheKey('job', jobDescription.replace(/\s+/g, ' ').trim());
+    const cached = cacheGet<JobAnalysis>(db, userId, key, 30);
+    if (cached) return { analysis: cached, cached: true };
     const { result } = await callAi<{ result: JobAnalysis; keyEvents: KeyEvent[] }>(
       '/v1/job/analyze',
       { keys: keys.keysFor(userId), jobDescription },
-      { onKeyEvents: (ev) => keys.applyEvents(userId, ev) },
+      { onKeyEvents: (ev) => keys.applyEvents(userId, ev, 'job_analysis') },
     );
+    cacheSet(db, userId, key, result);
     return { analysis: result };
   });
 }

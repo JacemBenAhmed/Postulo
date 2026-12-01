@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Postulo: save this job",
+  "description": "Send the job offer you are reading to Postulo in one click (the page link, and the text you selected).",
+  "version": "1.0.0",
+  "action": { "default_title": "Save this job to Postulo", "default_icon": "icon.png" },
+  "icons": { "128": "icon.png" },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["activeTab", "scripting", "storage", "contextMenus"],
+  "options_page": "options.html"
+}

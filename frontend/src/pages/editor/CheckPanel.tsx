@@ -11,6 +11,7 @@ import { showAiError } from '@/lib/ai-errors';
 import { cn } from '@/lib/cn';
 import { useBi, useLocale, useT } from '@/lib/i18n';
 import { useApplications, useCheckCv, useCountries, useReviewCv } from '@/lib/queries';
+import { AtsTextPreview } from './AtsTextPreview';
 
 const ICON: Record<CheckItem['severity'], React.ReactNode> = {
   error: <AlertCircle className="size-4 text-danger" />,
@@ -51,8 +52,10 @@ export function CheckPanel({
   country,
   onCountry,
   onGoToLine,
+  pdfData,
 }: {
   source: () => string;
+  pdfData: ArrayBuffer | null;
   pages: number | null;
   compileCount: number;
   country: CountryId;
@@ -214,6 +217,9 @@ export function CheckPanel({
           </div>
         </section>
       )}
+
+      {/* ------------------------------------------------ what an ATS extracts from the PDF */}
+      <AtsTextPreview pdfData={pdfData} sections={result?.stats.sections ?? []} />
 
       {/* ------------------------------------------------ AI recruiter review */}
       <section className="rounded-xl border border-border bg-surface-2/50 p-4">

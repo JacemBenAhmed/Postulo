@@ -39,6 +39,12 @@ Every `/v1/*` route needs the `X-Internal-Token` header.
 | `POST /v1/cv/edit` | Edit a LaTeX CV from an instruction, or tailor it to a job description. Never invents experience |
 | `POST /v1/job/analyze` | Job description → company, role, location, language, must-have / nice-to-have, keywords |
 | `POST /v1/email/generate` | Subject + email (application, follow-up, thank-you) in FR or EN, in the style of the user's example |
+| `POST /v1/profile/extract` | CV (LaTeX or text) → master-profile entries, copied facts only |
+| `POST /v1/letter/generate` | Cover letter text (subject, salutation, paragraphs, closing) in the CV's language; the backend lays it out |
+| `POST /v1/interview/mock` | Mock interviewer: feedback on the last answer (score, STAR, better answer) and the next question |
+
+`/v1/cv/edit` also takes the master profile (facts it may bring in, marked "From profile:" in the changes) and the
+earlier turns of the conversation. `/v1/cv/convert` takes `sourceIsText` for CVs read from a PDF or Word file.
 
 Answers include `keyEvents` (for example "groq: quota_exceeded"), which the backend stores as the key's status.
 Errors: `{ "error": { "code", "message", "provider", "retryAfterSeconds" }, "keyEvents": [...] }` with codes

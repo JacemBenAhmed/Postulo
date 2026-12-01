@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
-import { FileText, Plus } from 'lucide-react';
+import { BellRing, Briefcase, FileText, Plus, UserRound } from 'lucide-react';
 import { profileSchema, type Profile as ProfileData } from '@/lib/contracts';
 import { Avatar } from '@/components/Avatar';
 import { Card, Page, PageHeader } from '@/components/Page';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Textarea } from '@/components/ui/Input';
 import { Segmented, Select } from '@/components/ui/Select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs';
+import { MasterProfile } from '@/components/MasterProfile';
 import { FullScreenLoader } from '@/layout/AppShell';
 import { fmtDay } from '@/lib/format';
 import { useCvs, useMe, useProfile, useSaveProfile } from '@/lib/queries';
@@ -76,6 +78,40 @@ function ProfileForm({ initial }: { initial: ProfileData }) {
               {t('Use the suggestion')}
             </button>
           )}
+        </Card>
+
+        <Card
+          title={
+            <span className="flex items-center gap-2">
+              <BellRing className="size-4 text-brand" /> {t('Follow-ups')}
+            </span>
+          }
+          description={t('When Postulo reminds you to follow up, and when it suggests closing an application.')}
+        >
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field id="seq" label={t('Follow-up sequence (days)')} hint={t('Days between follow-ups after applying. "7, 7" = day 7 and day 14.')} error={errors.followUpSequence}>
+                <Input
+                  id="seq"
+                  defaultValue={p.followUpSequence.join(', ')}
+                  onBlur={(e) =>
+                    set(
+                      'followUpSequence',
+                      e.target.value
+                        .split(/[,; ]+/)
+                        .map(Number)
+                        .filter((n) => Number.isInteger(n) && n > 0 && n <= 60)
+                        .slice(0, 5),
+                    )
+                  }
+                  placeholder="7, 7"
+                />
+              </Field>
+              <Field id="close" label={t('Suggest closing after (days)')} hint={t('No answer this long after applying, and all follow-ups sent.')}>
+                <Input id="close" type="number" min={7} max={180} value={p.closeAfterDays} onChange={(e) => set('closeAfterDays', Math.max(7, Math.min(180, Number(e.target.value) || 30)))} className="w-28" />
+              </Field>
+            </div>
+          </div>
         </Card>
       </div>
 
@@ -147,7 +183,7 @@ function ProfileForm({ initial }: { initial: ProfileData }) {
             </ul>
           ) : (
             <Link to="/templates" className="flex items-center gap-2 px-3 py-2.5 text-sm text-brand hover:underline">
-              <Plus className="size-4" /> Create your first CV
+              <Plus className="size-4" /> {t('Create your first CV')}
             </Link>
           )}
         </Card>
@@ -159,10 +195,25 @@ function ProfileForm({ initial }: { initial: ProfileData }) {
 export default function Profile() {
   const t = useT();
   const { data: profile, isLoading } = useProfile();
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'experience' ? 'experience' : 'about';
   return (
     <Page>
-      <PageHeader title={t('My profile')} description={t('Who you are, once: Postulo uses it to sign emails and pick defaults.')} />
-      {isLoading || !profile ? <FullScreenLoader /> : <ProfileForm initial={profile} />}
+      <PageHeader title={t('My profile')} description={t('Who you are and everything you have done, once: Postulo uses it to tailor CVs, write letters and sign emails.')} />
+      <Tabs value={tab} onValueChange={(v) => setParams(v === 'about' ? {} : { tab: v }, { replace: true })}>
+        <TabsList className="mb-6">
+          <TabsTrigger value="about">
+            <UserRound /> {t('About you')}
+          </TabsTrigger>
+          <TabsTrigger value="experience">
+            <Briefcase /> {t('Experience & skills')}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="about">{isLoading || !profile ? <FullScreenLoader /> : <ProfileForm initial={profile} />}</TabsContent>
+        <TabsContent value="experience">
+          <MasterProfile />
+        </TabsContent>
+      </Tabs>
     </Page>
   );
 }

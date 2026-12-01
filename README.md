@@ -64,11 +64,25 @@ In VS Code, **Terminal → Run Task… → Postulo: start all** opens the three 
 - **Company research**: company profile and who to contact (LinkedIn, email) with a 0–10 confidence score, and a button to write to them.
 - **Home**: weekly trend, response rate, time to an answer, 4-week activity chart, pipeline, next best actions, recruiter tip of the day.
 
+- **Master profile** (*My profile → Experience & skills*): every experience, project, degree and skill once, imported from a CV with AI and reviewed. Tailoring and cover letters can bring in facts from it, and nothing else.
+- **Gap report** on each application: each requirement is on your CV, only in your profile (tailoring can add it) or missing, where you answer *I have it* / *Learning* / *Skip*.
+- **The exact CV sent**: a version is frozen when an application is sent (PDF on demand); save and restore versions in the editor (*CV menu → Versions*).
+- **Smarter matching**: synonyms (k8s ↔ Kubernetes, JS ↔ JavaScript, anglais ↔ English…); the match score *before → after* in every AI review; *What an ATS reads* in the Check tab shows the text extracted from your PDF and what would break.
+- **AI conversation** in the editor: follow-up requests remember the earlier ones.
+- **Import**: a job from its link (most job boards, SSRF-safe), a CV from PDF or Word, jobs from any site with the browser extension (`extension/`) or a bookmarklet; duplicate warnings.
+- **Cover letters** in the same layout, font and colour as your CV.
+- **Mock interview** with feedback per answer (score, STAR, a stronger version), voice input, and a printable interview brief.
+- **Insights**: interview rates by match score, day, follow-ups, layout, country; requirements often missing in rejections. **Compare offers** side by side.
+- **Follow-up sequence** (e.g. day 7 and 14) and *close it?* suggestions; the agenda as a calendar feed (Google, Outlook, Apple), on top of the in-app and desktop reminders.
+- **Account** (no email needed): recovery codes at sign-up for a forgotten password, change password, export all data (JSON), delete the account. Admin fallback: `cd backend && npm run reset-password -- user@example.com`. AI usage per provider in *Settings → API keys*; repeated analyses and research are answered from history.
+- **Share a CV** with a read-only link and a view count.
+
 ## Configuration
 
 Optional in development. Each service has its own `.env.example`; copy it to `.env` in the same folder.
 The only value shared between services is `AI_SERVICE_TOKEN`: set the **same** value in `backend/.env` and
-`ai-service/.env` before going to production.
+`ai-service/.env` before going to production. Set `APP_URL` in `backend/.env` to the address of the web app (used in the
+calendar feed link).
 
 ## Troubleshooting
 

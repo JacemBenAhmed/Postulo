@@ -21,8 +21,10 @@ from app.cv.review import review_cv
 from app.cv.service import edit_cv
 from app.emails import generate_email
 from app.errors import AiError
-from app.interview import interview_prep
+from app.interview import interview_prep, mock_interview
+from app.letters import generate_letter
 from app.jobs import analyze_job
+from app.profile import extract_profile
 from app.providers import PROVIDERS, KeyEvent, RunContext
 from app.research.service import research_company
 from app.schemas import (
@@ -32,6 +34,9 @@ from app.schemas import (
     EmailRequest,
     InterviewRequest,
     JobAnalyzeRequest,
+    LetterRequest,
+    MockInterviewRequest,
+    ProfileExtractRequest,
     ResearchRequest,
     TestKeyRequest,
 )
@@ -122,7 +127,8 @@ async def research(body: ResearchRequest, request: Request) -> dict:
 @app.post("/v1/cv/edit", dependencies=[Depends(require_internal_token)])
 async def cv_edit(body: CvEditRequest, request: Request) -> dict:
     ctx = run_context(request, body.keys.as_dict())
-    result = await edit_cv(ctx, body.latex, body.instruction, body.job_description)
+    history = [h.model_dump() for h in body.history]
+    result = await edit_cv(ctx, body.latex, body.instruction, body.job_description, body.profile, history)
     return {"result": result, "keyEvents": [asdict(e) for e in ctx.events]}
 
 
@@ -159,6 +165,27 @@ async def email_generate(body: EmailRequest, request: Request) -> dict:
     ctx = run_context(request, body.keys.as_dict())
     data = body.model_dump(by_alias=True, exclude={"keys"})
     result = await generate_email(ctx, data)
+    return {"result": result, "keyEvents": [asdict(e) for e in ctx.events]}
+
+
+@app.post("/v1/profile/extract", dependencies=[Depends(require_internal_token)])
+async def profile_extract(body: ProfileExtractRequest, request: Request) -> dict:
+    ctx = run_context(request, body.keys.as_dict())
+    result = await extract_profile(ctx, body.latex, body.text)
+    return {"result": result, "keyEvents": [asdict(e) for e in ctx.events]}
+
+
+@app.post("/v1/letter/generate", dependencies=[Depends(require_internal_token)])
+async def letter_generate(body: LetterRequest, request: Request) -> dict:
+    ctx = run_context(request, body.keys.as_dict())
+    result = await generate_letter(ctx, body.model_dump(by_alias=True, exclude={"keys"}))
+    return {"result": result, "keyEvents": [asdict(e) for e in ctx.events]}
+
+
+@app.post("/v1/interview/mock", dependencies=[Depends(require_internal_token)])
+async def interview_mock(body: MockInterviewRequest, request: Request) -> dict:
+    ctx = run_context(request, body.keys.as_dict())
+    result = await mock_interview(ctx, body.model_dump(by_alias=True, exclude={"keys"}))
     return {"result": result, "keyEvents": [asdict(e) for e in ctx.events]}
 
 

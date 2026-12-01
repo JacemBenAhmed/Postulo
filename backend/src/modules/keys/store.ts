@@ -96,7 +96,10 @@ export class KeyStore {
   }
 
   /** Store what the ai-service learned: a key turned invalid / limited, or works again. */
-  applyEvents(userId: string, events: KeyEvent[]) {
+  applyEvents(userId: string, events: KeyEvent[], feature = 'other') {
+    const ts = now();
+    const log = this.db.prepare('INSERT INTO ai_usage (user_id, provider, feature, ok, created_at) VALUES (?, ?, ?, ?, ?)');
+    for (const e of events) log.run(userId, e.provider, feature, e.status === 'valid' ? 1 : 0, ts);
     for (const e of events) {
       const row = this.db
         .prepare('SELECT status FROM api_keys WHERE user_id = ? AND provider = ?')
@@ -105,5 +108,10 @@ export class KeyStore {
       if (e.status === 'valid' && row.status === 'valid') continue; // nothing new
       this.setStatus(userId, e.provider, e.status, e.message);
     }
+  }
+
+  /** Callback for callAi's onKeyEvents that also records which feature used the AI. */
+  track(userId: string, feature: string) {
+    return (events: KeyEvent[]) => this.applyEvents(userId, events, feature);
   }
 }

@@ -73,8 +73,17 @@ describe('ATS keywords', () => {
   it('matches ignoring case, accents and punctuation', () => {
     assert.ok(containsTerm('Built APIs with NodeJS and CI/CD', 'Node.js'));
     assert.ok(containsTerm('Expérience en développement', 'experience en developpement'));
-    assert.ok(!containsTerm('Golang and Rust', 'Go'));
+    assert.ok(!containsTerm('React and Redux', 'R'));
     assert.ok(containsTerm('Go, Rust', 'Go'));
+  });
+
+  it('matches synonyms both ways', () => {
+    assert.ok(containsTerm('Deployed on k8s with Helm', 'Kubernetes'));
+    assert.ok(containsTerm('Kubernetes, Docker', 'K8s'));
+    assert.ok(containsTerm('Golang and Rust', 'Go'));
+    assert.ok(containsTerm('PostgreSQL, Redis', 'Postgres'));
+    assert.ok(containsTerm("Bonne maîtrise de l'anglais", 'English'));
+    assert.ok(!containsTerm('Java, Spring', 'JavaScript'));
   });
 
   it('scores must-haves higher', () => {

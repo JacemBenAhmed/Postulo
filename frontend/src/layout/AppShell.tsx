@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { KeyReminder } from '@/components/KeyReminder';
+import { RecoveryCodesDialog } from '@/components/RecoveryCodes';
 import { useReminderWatcher } from '@/components/Tasks';
 import { LogoMark } from '@/components/Logo';
 import { useMe } from '@/lib/queries';
@@ -59,7 +60,7 @@ export function AppShell() {
   }, []);
 
   if (isLoading) return <FullScreenLoader />;
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
 
   return (
     <div className="flex h-full overflow-hidden">
@@ -71,6 +72,7 @@ export function AppShell() {
         </div>
       </main>
       <CommandPalette />
+      <RecoveryCodesDialog />
     </div>
   );
 }

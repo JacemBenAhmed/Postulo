@@ -13,7 +13,7 @@ declare module 'fastify' {
   }
 }
 
-interface UserRow {
+export interface UserRow {
   id: string;
   name: string;
   email: string;

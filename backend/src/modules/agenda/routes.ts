@@ -10,7 +10,7 @@ import {
 } from '../../contracts';
 import { now, type Db } from '../../db';
 import { newId } from '../../lib/crypto';
-import { HttpError, parseBody } from '../../lib/errors';
+import { HttpError, parseBody, parsePatch } from '../../lib/errors';
 import { getApplication } from '../applications/routes';
 import { requireUser } from '../auth/sessions';
 
@@ -98,7 +98,7 @@ export async function agendaRoutes(app: FastifyInstance, { db }: { db: Db }) {
   app.patch<{ Params: { id: string } }>('/api/tasks/:id', async (req) => {
     const userId = req.user!.id;
     const row = own(req.params.id, userId);
-    const input = parseBody(taskPatchSchema, req.body);
+    const input = parsePatch(taskPatchSchema, req.body);
     ownApp(input.applicationId, userId);
     const dueAt = input.dueAt ? iso(input.dueAt) : row.due_at;
     const remindBefore = input.remindBefore ?? row.remind_before;

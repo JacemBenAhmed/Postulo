@@ -17,6 +17,9 @@
 
   --bg: #f7f8fa; /* page background */
   --surface: #ffffff; /* cards, sidebar, panels */
+  /* chart series (validated: CVD + contrast, light) */
+  --series-1: #257de0;
+  --series-2: #f47230;
   --surface-2: #f2f4f7; /* hover, sunken, inputs at rest */
   --surface-3: #e9ecf1; /* pressed, selected, empty bars */
   --border: #e4e7ec;
@@ -55,6 +58,8 @@
 
   --bg: #0b0f14;
   --surface: #11161d;
+  --series-1: #338ced;
+  --series-2: #e76624;
   --surface-2: #171d26;
   --surface-3: #202834;
   --border: #232b37;

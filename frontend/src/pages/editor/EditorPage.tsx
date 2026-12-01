@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { FilePlus2, FileText, FileUp } from 'lucide-react';
 import { toast } from 'sonner';
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { FullScreenLoader } from '@/layout/AppShell';
 import { useCreateCv, useCv, useCvs } from '@/lib/queries';
 import { CvWorkspace } from './CvWorkspace';
+import { ImportCvDialog } from '@/components/ImportCvDialog';
 import { t as tt, useT } from '@/lib/i18n';
 
 /** Reads a .tex file chosen by the user and creates a CV from it. */
@@ -47,11 +48,13 @@ function EditorHome() {
   const create = useCreateCv();
   const navigate = useNavigate();
   const imp = useImportTex();
+  const [importOpen, setImportOpen] = useState(false);
   // Arriving from "New application" with a job description: keep it for the tailor dialog.
   const state = useLocation().state;
 
   if (isLoading) return <FullScreenLoader />;
-  if (cvs?.length) return <Navigate to={`/editor/${cvs[0]!.id}`} replace state={state} />;
+  const firstCv = cvs?.find((c) => c.kind === 'cv') ?? cvs?.[0];
+  if (firstCv) return <Navigate to={`/editor/${firstCv.id}`} replace state={state} />;
 
   return (
     <Page className="max-w-3xl">
@@ -68,10 +71,14 @@ function EditorHome() {
           >
             <FilePlus2 /> {t('Choose a template')}
           </Button>
-          <Button size="lg" loading={imp.isPending} onClick={imp.open}>
-            <FileUp /> {t('Import .tex file')}
+          <Button size="lg" onClick={() => setImportOpen(true)}>
+            <FileUp /> {t('Import my CV (PDF or Word)')}
+          </Button>
+          <Button size="lg" variant="ghost" loading={imp.isPending} onClick={imp.open}>
+            {t('Import .tex file')}
           </Button>
           {imp.input}
+          <ImportCvDialog open={importOpen} onOpenChange={setImportOpen} />
         </div>
         <p className="pb-6 text-center text-sm text-fg-2">
           {t('Or')}{' '}

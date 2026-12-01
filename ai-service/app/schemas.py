@@ -35,11 +35,18 @@ class ResearchRequest(CamelModel):
     location: str | None = Field(default=None, max_length=120)
 
 
+class EditTurn(CamelModel):
+    instruction: str = Field(default="", max_length=2_000)
+    changes: list[str] = Field(default_factory=list, max_length=10)
+
+
 class CvEditRequest(CamelModel):
     keys: UserKeys
     latex: str = Field(min_length=20, max_length=60_000)
     instruction: str | None = Field(default=None, max_length=2_000)
     job_description: str | None = Field(default=None, max_length=20_000)
+    profile: str | None = Field(default=None, max_length=20_000)
+    history: list[EditTurn] = Field(default_factory=list, max_length=10)
 
 
 class JobAnalyzeRequest(CamelModel):
@@ -83,6 +90,8 @@ class CvConvertRequest(CamelModel):
     translate: bool = False
     photo: bool = False
     instruction: str | None = Field(default=None, max_length=1000)
+    # The CV is plain text read from a PDF / Word file, not LaTeX.
+    source_is_text: bool = False
 
 
 class CvReviewRequest(CamelModel):
@@ -100,4 +109,41 @@ class InterviewRequest(CamelModel):
     job_description: str | None = Field(default=None, max_length=30_000)
     cv_latex: str | None = Field(default=None, max_length=200_000)
     notes: str | None = Field(default=None, max_length=10_000)
+    language: Literal["fr", "en"] = "en"
+
+
+class ProfileExtractRequest(CamelModel):
+    keys: UserKeys
+    latex: str | None = Field(default=None, max_length=200_000)
+    text: str | None = Field(default=None, max_length=60_000)
+
+
+class LetterRequest(CamelModel):
+    keys: UserKeys
+    company: str = Field(min_length=1, max_length=120)
+    role: str = Field(min_length=1, max_length=160)
+    job_description: str | None = Field(default=None, max_length=30_000)
+    cv_text: str | None = Field(default=None, max_length=20_000)
+    profile: str | None = Field(default=None, max_length=20_000)
+    candidate_name: str = Field(min_length=1, max_length=120)
+    recipient_name: str | None = Field(default=None, max_length=120)
+    language_name: str = Field(min_length=2, max_length=40)
+    country_rules: str = Field(min_length=10, max_length=10_000)
+    instructions: str | None = Field(default=None, max_length=1000)
+
+
+class MockTurnInput(CamelModel):
+    question: str = Field(max_length=1000)
+    answer: str = Field(default="", max_length=6000)
+
+
+class MockInterviewRequest(CamelModel):
+    keys: UserKeys
+    company: str = Field(min_length=1, max_length=120)
+    role: str = Field(min_length=1, max_length=160)
+    job_description: str | None = Field(default=None, max_length=30_000)
+    cv_latex: str | None = Field(default=None, max_length=200_000)
+    profile: str | None = Field(default=None, max_length=20_000)
+    history: list[MockTurnInput] = Field(default_factory=list, max_length=12)
+    finish: bool = False
     language: Literal["fr", "en"] = "en"

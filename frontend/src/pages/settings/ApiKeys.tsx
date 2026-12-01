@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { UsageCard } from '@/components/UsageCard';
 import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { CheckCircle2, ExternalLink, Eye, EyeOff, Lock, PartyPopper, RefreshCw, Trash2 } from 'lucide-react';
@@ -205,6 +206,7 @@ export default function ApiKeys() {
           {t("Keys are tested before saving, then stored encrypted on the server. Only the last 4 characters are ever shown again. If a key stops working or hits its limit, you'll see a reminder at the top of every page.")}
         </p>
       </div>
+      {Boolean(keys?.length) && <UsageCard />}
     </div>
   );
 }

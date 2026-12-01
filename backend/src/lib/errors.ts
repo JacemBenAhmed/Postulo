@@ -20,6 +20,17 @@ export function parseBody<T>(schema: ZodType<T>, body: unknown): T {
   return schema.parse(body ?? {});
 }
 
+/**
+ * Parse a PATCH body: only the fields actually sent are kept. Zod 4 applies `.default()` values even
+ * through `.partial()`, so without this a PATCH of one field would reset others to their defaults
+ * (e.g. an application's status back to "saved").
+ */
+export function parsePatch<T extends object>(schema: ZodType<T>, body: unknown): Partial<T> {
+  const raw = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const parsed = schema.parse(raw) as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(parsed).filter(([k]) => k in raw)) as Partial<T>;
+}
+
 export function registerErrorHandler(app: FastifyInstance) {
   app.setErrorHandler((err: FastifyError | Error, req, reply) => {
     let status = 500;

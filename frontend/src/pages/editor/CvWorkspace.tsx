@@ -12,7 +12,12 @@ import {
   FilePlus2,
   FileText,
   FileUp,
+  History,
   ImageIcon,
+  Link2,
+  MessagesSquare,
+  TrendingUp,
+  UserRound,
   LayoutTemplate,
   Loader2,
   Pencil,
@@ -57,12 +62,16 @@ import { t as tt, useLocale, useT } from '@/lib/i18n';
 import { editorFontReady, monaco } from '@/lib/monaco';
 import { PdfViewer, type PdfPoint } from '@/components/PdfViewer';
 import { modKey } from '@/lib/platform';
-import { useConvertCv, useRestyleCv, useCreateCv, useCvAiEdit, useCvs, useDeleteCv, useLatexStatus, useUpdateCv } from '@/lib/queries';
+import { useConvertCv, useRestyleCv, useCreateCv, useCvAiEdit, useCvs, useDeleteCv, useLatexStatus, useProfileItems, useUpdateCv } from '@/lib/queries';
+import { useQuery } from '@tanstack/react-query';
 import { useUi } from '@/lib/ui-store';
 import { ChangeTemplateDialog, readTemplateOptions } from './ChangeTemplateDialog';
 import { CheckPanel } from './CheckPanel';
 import { useImportTex } from './EditorPage';
 import { PhotoDialog } from './PhotoDialog';
+import { ShareDialog } from './ShareDialog';
+import { ImportCvDialog } from '@/components/ImportCvDialog';
+import { VersionsDialog } from './VersionsDialog';
 
 type SaveState = 'saved' | 'saving' | 'unsaved' | 'error';
 type CompileState =
@@ -151,7 +160,14 @@ export function CvWorkspace({ cv }: { cv: Cv }) {
   const compileIdRef = useRef<string | null>(null);
   const flashRef = useRef<monaco.editor.IEditorDecorationsCollection | null>(null);
   const [tab, setTab] = useState('preview');
-  const [review, setReview] = useState<{ original: string; result: CvEditResult; kind: 'edit' | 'convert' } | null>(null);
+  const [review, setReview] = useState<Review | null>(null);
+  /** Accepted AI requests in this session: sent back so the AI keeps the conversation's context. */
+  const [history, setHistory] = useState<{ instruction: string; changes: string[] }[]>([]);
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const { data: profileItems } = useProfileItems();
+  const hasProfile = Boolean(profileItems?.length);
   const [instruction, setInstruction] = useState('');
   const navState = location.state as { jobDescription?: string; convertTo?: TemplateOptions } | null;
   const initialJob = navState?.jobDescription ?? '';
@@ -362,14 +378,20 @@ export function CvWorkspace({ cv }: { cv: Cv }) {
   const askAi = (input: { instruction?: string; jobDescription?: string }) => {
     const original = sourceRef.current;
     aiEdit.mutate(
-      { source: original, ...input },
+      { source: original, ...input, useProfile: true, history },
       {
         onSuccess: ({ result }) => {
           if (result.unchanged) {
             toast.info(t('The AI found nothing to change for that request.'));
             return;
           }
-          setReview({ original, result, kind: 'edit' });
+          setReview({
+            original,
+            result,
+            kind: 'edit',
+            jobDescription: input.jobDescription,
+            instruction: input.instruction ?? (input.jobDescription ? t('Tailor to the job') : ''),
+          });
           setTailorOpen(false);
           setInstruction('');
         },
@@ -396,6 +418,9 @@ export function CvWorkspace({ cv }: { cv: Cv }) {
 
   const acceptReview = () => {
     if (!review) return;
+    if (review.kind === 'edit' && review.instruction) {
+      setHistory((h) => [...h.slice(-5), { instruction: review.instruction!.slice(0, 2000), changes: review.result.changes.slice(0, 10).map((c) => c.slice(0, 300)) }]);
+    }
     replaceAll(review.result.latex);
     setReview(null);
     void save().then(() => compileRef.current());
@@ -428,7 +453,7 @@ export function CvWorkspace({ cv }: { cv: Cv }) {
           <DropdownMenuContent align="start" className="w-72">
             <DropdownMenuLabel>{t('Your CVs')}</DropdownMenuLabel>
             {cvs?.map((c) => (
-              <DropdownMenuItem key={c.id} icon={<FileText />} onSelect={() => navigate(`/editor/${c.id}`)}>
+              <DropdownMenuItem key={c.id} icon={c.kind === 'letter' ? <ScrollText /> : <FileText />} onSelect={() => navigate(`/editor/${c.id}`)}>
                 <span className="flex-1 truncate">{c.title}</span>
                 {c.id === cv.id && <Check className="!text-brand" />}
               </DropdownMenuItem>
@@ -448,11 +473,20 @@ export function CvWorkspace({ cv }: { cv: Cv }) {
             >
               {t('Duplicate this CV')}
             </DropdownMenuItem>
-            <DropdownMenuItem icon={<FileUp />} onSelect={imp.open}>
+            <DropdownMenuItem icon={<FileUp />} onSelect={() => setImportOpen(true)}>
+              {t('Import my CV (PDF or Word)…')}
+            </DropdownMenuItem>
+            <DropdownMenuItem icon={<FileCode2 />} onSelect={imp.open}>
               {t('Import .tex file…')}
             </DropdownMenuItem>
             <DropdownMenuItem icon={<ImageIcon />} onSelect={() => setPhotoOpen(true)}>
               {t('Photo…')}
+            </DropdownMenuItem>
+            <DropdownMenuItem icon={<History />} onSelect={() => setVersionsOpen(true)}>
+              {t('Versions…')}
+            </DropdownMenuItem>
+            <DropdownMenuItem icon={<Link2 />} onSelect={() => setShareOpen(true)}>
+              {t('Share a link…')}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem icon={<Pencil />} onSelect={rename}>
@@ -573,6 +607,9 @@ export function CvWorkspace({ cv }: { cv: Cv }) {
               onChange={setInstruction}
               pending={aiEdit.isPending && !tailorOpen}
               onSubmit={() => instruction.trim() && askAi({ instruction: instruction.trim() })}
+              turns={history.length}
+              onResetTurns={() => setHistory([])}
+              hasProfile={hasProfile}
             />
           </div>
         </Panel>
@@ -619,6 +656,7 @@ export function CvWorkspace({ cv }: { cv: Cv }) {
             <TabsContent value="check" className="min-h-0 flex-1 overflow-auto">
               <CheckPanel
                 source={() => sourceRef.current}
+                pdfData={pdfData}
                 pages={pages}
                 compileCount={compileCount}
                 country={country}
@@ -643,6 +681,7 @@ export function CvWorkspace({ cv }: { cv: Cv }) {
         onOpenChange={setTailorOpen}
         initialJob={initialJob}
         pending={aiEdit.isPending}
+        hasProfile={hasProfile}
         onSubmit={(jobDescription, extra) => askAi({ jobDescription, instruction: extra || undefined })}
       />
       {templateOpen && templateStart && (
@@ -671,6 +710,25 @@ export function CvWorkspace({ cv }: { cv: Cv }) {
         />
       )}
       <PhotoDialog cvId={cv.id} open={photoOpen} onOpenChange={setPhotoOpen} onChanged={() => void compileRef.current()} />
+      <VersionsDialog
+        cvId={cv.id}
+        open={versionsOpen}
+        onOpenChange={setVersionsOpen}
+        onRestore={(source, label) => {
+          const original = sourceRef.current;
+          if (source.trim() === original.trim()) {
+            toast.info(t('This version is the same as your CV now.'));
+            return;
+          }
+          setReview({
+            original,
+            kind: 'restore',
+            result: { latex: source, changes: [t('Back to the version "{label}"', { label })], unchanged: false, provider: 'gemini', model: 'version' },
+          });
+        }}
+      />
+      <ShareDialog cvId={cv.id} open={shareOpen} onOpenChange={setShareOpen} />
+      <ImportCvDialog open={importOpen} onOpenChange={setImportOpen} />
     </div>
   );
 }
@@ -681,11 +739,17 @@ function AiBar({
   onChange,
   onSubmit,
   pending,
+  turns,
+  onResetTurns,
+  hasProfile,
 }: {
   value: string;
   onChange: (v: string) => void;
   onSubmit: () => void;
   pending: boolean;
+  turns: number;
+  onResetTurns: () => void;
+  hasProfile: boolean;
 }) {
   const t = useT();
   const examples = [
@@ -709,7 +773,7 @@ function AiBar({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           disabled={pending}
-          placeholder={t('Ask the AI to edit your CV…')}
+          placeholder={turns ? t('Continue the conversation…') : t('Ask the AI to edit your CV…')}
           className="h-11 flex-1 bg-transparent text-sm outline-none placeholder:text-fg-3"
           aria-label={t('Instruction for the AI')}
         />
@@ -717,7 +781,26 @@ function AiBar({
           {!pending && <SendHorizontal />}
         </Button>
       </div>
-      <div className="mt-2 flex flex-wrap gap-1.5">
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {(turns > 0 || hasProfile) && !pending && (
+          <span className="mr-1 flex items-center gap-2 text-xs text-fg-3">
+            {turns > 0 && (
+              <span className="flex items-center gap-1">
+                <MessagesSquare className="size-3.5" /> {t('Remembers {n} earlier request(s)', { n: turns })}
+                <button type="button" onClick={onResetTurns} className="cursor-pointer text-brand hover:underline">
+                  {t('New conversation')}
+                </button>
+              </span>
+            )}
+            {hasProfile && (
+              <Tooltip content={t('The AI may bring in experiences, projects and skills from your master profile, never anything else.')}>
+                <span className="flex items-center gap-1">
+                  <UserRound className="size-3.5" /> {t('Uses your profile')}
+                </span>
+              </Tooltip>
+            )}
+          </span>
+        )}
         {pending ? (
           <span className="text-xs text-fg-3">{t('The AI is editing your CV… (10–40 s)')}</span>
         ) : (
@@ -738,27 +821,72 @@ function AiBar({
 }
 
 /* ========================================================================== */
+interface Review {
+  original: string;
+  result: CvEditResult;
+  kind: 'edit' | 'convert' | 'restore';
+  /** Set when tailoring to a job: the match score is shown before → after. */
+  jobDescription?: string;
+  /** What was asked (kept in the conversation once accepted). */
+  instruction?: string;
+}
+
+/** Small string hash (FNV-1a) for query keys. */
+const hash = (s: string) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+};
+
+/** Job-keyword match of the CV before and after the AI's change (deterministic, no AI). */
+function useScoreDelta(review: Review) {
+  return useQuery({
+    queryKey: ['score-delta', hash(review.original), hash(review.result.latex), hash(review.jobDescription ?? '')],
+    enabled: Boolean(review.jobDescription && review.jobDescription.length > 40),
+    staleTime: Infinity,
+    queryFn: async () => {
+      const score = async (source: string) =>
+        (await api<{ result: { ats: { score: number } | null } }>('/cvs/check', { method: 'POST', json: { source, country: 'eu', jobDescription: review.jobDescription } })).result.ats?.score ?? null;
+      const [before, after] = await Promise.all([score(review.original), score(review.result.latex)]);
+      return before === null || after === null ? null : { before, after };
+    },
+  });
+}
+
 function ReviewPane({
   review,
   theme,
   onAccept,
   onReject,
 }: {
-  review: { original: string; result: CvEditResult; kind: 'edit' | 'convert' };
+  review: Review;
   theme: string;
   onAccept: () => void;
   onReject: () => void;
 }) {
   const t = useT();
+  const { data: delta } = useScoreDelta(review);
+  const fromProfile = /^from profile:\s*/i;
   return (
     <div className="flex h-full flex-col">
       <div className="border-b border-border bg-brand-soft/60 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <Sparkles className="size-4 text-brand" />
-          <p className="font-semibold text-brand-ink">{review.kind === 'convert' ? t('Review your CV in the new template') : t("Review the AI's changes")}</p>
-          <Badge tone="neutral" title={review.result.model}>
-            {t('via {provider}', { provider: review.result.provider === 'groq' ? 'Groq' : 'Gemini' })}
-          </Badge>
+          <p className="font-semibold text-brand-ink">
+            {review.kind === 'convert' ? t('Review your CV in the new template') : review.kind === 'restore' ? t('Review the restored version') : t("Review the AI's changes")}
+          </p>
+          {review.kind !== 'restore' && (
+            <Badge tone="neutral" title={review.result.model}>
+              {t('via {provider}', { provider: review.result.provider === 'groq' ? 'Groq' : 'Gemini' })}
+            </Badge>
+          )}
+          {delta && (
+            <Tooltip content={t('Share of the job\'s keywords your CV contains, before and after this change.')}>
+              <Badge tone={delta.after > delta.before ? 'success' : delta.after < delta.before ? 'danger' : 'neutral'}>
+                <TrendingUp /> {t('Match {before} → {after}', { before: delta.before, after: delta.after })}
+              </Badge>
+            </Tooltip>
+          )}
           <div className="ml-auto flex gap-2">
             <Button size="sm" variant="ghost" onClick={onReject}>
               <X /> {t('Discard')}
@@ -771,13 +899,24 @@ function ReviewPane({
         <ul className="mt-2 space-y-0.5 pl-6 text-sm text-fg-2">
           {review.result.changes.map((c, i) => (
             <li key={i} className="list-disc">
-              {c}
+              {fromProfile.test(c) ? (
+                <>
+                  <Badge tone="brand" className="mr-1.5 h-5">
+                    <UserRound /> {t('From your profile')}
+                  </Badge>
+                  {c.replace(fromProfile, '')}
+                </>
+              ) : (
+                c
+              )}
             </li>
           ))}
         </ul>
         {review.kind === 'convert' && <p className="mt-2 text-xs text-fg-3">{t('Placeholders in [brackets] mark details this country expects: replace them or remove the line.')}</p>}
       </div>
-      <p className="border-b border-border px-4 py-1.5 text-xs text-fg-3">{t('Left: your CV now · Right: AI version')}</p>
+      <p className="border-b border-border px-4 py-1.5 text-xs text-fg-3">
+        {review.kind === 'restore' ? t('Left: your CV now · Right: the saved version') : t('Left: your CV now · Right: AI version')}
+      </p>
       <div className="min-h-0 flex-1">
         <DiffEditor
           original={review.original}
@@ -918,13 +1057,16 @@ function TailorDialog({
   initialJob,
   pending,
   onSubmit,
+  hasProfile,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   initialJob: string;
   pending: boolean;
   onSubmit: (jobDescription: string, extra: string) => void;
+  hasProfile: boolean;
 }) {
+  const navigate = useNavigate();
   const t = useT();
   const [job, setJob] = useState(initialJob);
   const [extra, setExtra] = useState('');
@@ -963,6 +1105,19 @@ function TailorDialog({
               className="h-16 text-sm"
             />
           </Field>
+          <p className="flex items-start gap-2 rounded-lg bg-surface-2 p-3 text-xs text-fg-2">
+            <UserRound className="mt-0.5 size-3.5 shrink-0 text-brand" />
+            {hasProfile ? (
+              t('Your master profile is used: the AI can swap in a more relevant experience, project or skill you listed there.')
+            ) : (
+              <span>
+                {t('Tip: fill in your master profile, and tailoring can bring in experiences and projects that are not on this CV.')}{' '}
+                <button type="button" className="cursor-pointer text-brand hover:underline" onClick={() => navigate('/profile?tab=experience')}>
+                  {t('Open my profile')}
+                </button>
+              </span>
+            )}
+          </p>
           <div className="flex items-center justify-end gap-2">
             {pending && <span className="mr-auto text-xs text-fg-3">{t('Tailoring… this takes 15–60 seconds.')}</span>}
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={pending}>

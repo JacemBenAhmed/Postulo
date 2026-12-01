@@ -12,6 +12,7 @@ import {
   updateCvSchema,
   type AiProviderId,
   type Cv,
+  type CvKind,
   type CvEditResult,
   type CvReview,
   type CvSummary,
@@ -25,6 +26,7 @@ import { requireUser } from '../auth/sessions';
 import { COUNTRIES, country, rulesForPrompt } from '../countries/data';
 import type { KeyStore } from '../keys/store';
 import { compileLatex } from '../latex/engine';
+import { listItems, profileForPrompt } from '../profile/items';
 import { checkCv } from './check';
 import { SECTION_TITLES } from './templates/content';
 import { catalog, presetOptions, renderTemplate } from './templates';
@@ -34,6 +36,7 @@ interface Row {
   id: string;
   title: string;
   source: string;
+  kind: CvKind;
   created_at: string;
   updated_at: string;
 }
@@ -42,6 +45,7 @@ const toCv = (r: Row): Cv => ({
   id: r.id,
   title: r.title,
   source: r.source,
+  kind: r.kind,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
@@ -95,9 +99,9 @@ export async function cvRoutes(app: FastifyInstance, { db, keys }: { db: Db; key
   /* ---------------------------------------------------------------- CRUD */
   app.get('/api/cvs', async (req) => {
     const rows = db
-      .prepare('SELECT id, title, created_at, updated_at FROM cvs WHERE user_id = ? ORDER BY updated_at DESC')
+      .prepare('SELECT id, title, kind, created_at, updated_at FROM cvs WHERE user_id = ? ORDER BY updated_at DESC')
       .all(req.user!.id) as unknown as Omit<Row, 'source'>[];
-    const items: CvSummary[] = rows.map((r) => ({ id: r.id, title: r.title, createdAt: r.created_at, updatedAt: r.updated_at }));
+    const items: CvSummary[] = rows.map((r) => ({ id: r.id, title: r.title, kind: r.kind, createdAt: r.created_at, updatedAt: r.updated_at }));
     return { items };
   });
 
@@ -197,7 +201,7 @@ export async function cvRoutes(app: FastifyInstance, { db, keys }: { db: Db; key
         jobDescription: input.jobDescription || null,
         language: input.language,
       },
-      { onKeyEvents: (ev) => keys.applyEvents(userId, ev) },
+      { onKeyEvents: (ev) => keys.applyEvents(userId, ev, 'cv_review') },
     );
     return { result };
   });
@@ -211,6 +215,7 @@ export async function cvRoutes(app: FastifyInstance, { db, keys }: { db: Db; key
       throw new HttpError(400, 'validation', 'Tell the AI what to change, or paste a job description.');
     }
     const userId = req.user!.id;
+    const profile = input.useProfile ? profileForPrompt(listItems(db, userId)) : '';
     const { result } = await callAi<{ result: CvEditResult; keyEvents: KeyEvent[] }>(
       '/v1/cv/edit',
       {
@@ -218,8 +223,10 @@ export async function cvRoutes(app: FastifyInstance, { db, keys }: { db: Db; key
         latex: input.source,
         instruction: input.instruction || null,
         jobDescription: input.jobDescription || null,
+        profile: profile || null,
+        history: input.history ?? [],
       },
-      { onKeyEvents: (ev) => keys.applyEvents(userId, ev) },
+      { onKeyEvents: (ev) => keys.applyEvents(userId, ev, 'cv_edit') },
     );
     return { result };
   });
@@ -260,7 +267,7 @@ export async function cvRoutes(app: FastifyInstance, { db, keys }: { db: Db; key
         photo: input.options.photo,
         instruction: input.instruction || null,
       },
-      { onKeyEvents: (ev) => keys.applyEvents(userId, ev) },
+      { onKeyEvents: (ev) => keys.applyEvents(userId, ev, 'cv_convert') },
     );
     const latex = `${target.preamble}\\begin{document}\n\n${result.body.trim()}\n\n\\end{document}\n`;
     const out: CvEditResult = { latex, changes: result.changes, unchanged: false, provider: result.provider, model: result.model };

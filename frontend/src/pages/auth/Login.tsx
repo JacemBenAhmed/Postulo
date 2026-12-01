@@ -40,6 +40,9 @@ export default function Login() {
         <Field id="password" label={t('Password')} error={errors.password}>
           <Input id="password" name="password" type="password" autoComplete="current-password" aria-invalid={!!errors.password} />
         </Field>
+        <Link to="/recover" className="-mt-2 block text-right text-sm text-brand hover:underline">
+          {t('Forgot your password?')}
+        </Link>
         <Button type="submit" variant="primary" size="lg" className="w-full justify-center" loading={login.isPending}>
           {t('Log in')}
         </Button>

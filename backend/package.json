@@ -10,7 +10,8 @@
     "setup:latex": "node scripts/setup-latex.mjs",
     "test": "tsx --test src/**/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "format": "prettier --write src"
+    "format": "prettier --write src",
+    "reset-password": "tsx scripts/reset-password.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

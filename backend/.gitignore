@@ -1,0 +1,7 @@
+node_modules/
+.env
+# Database, generated secrets
+.data/
+# Downloaded LaTeX engine (npm run setup:latex)
+tools/
+*.log

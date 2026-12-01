@@ -1,0 +1,218 @@
+@import 'tailwindcss';
+
+@import '@fontsource-variable/inter';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/500.css';
+
+/* `dark:` variants follow the data-theme attribute set on <html>. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/* ---------------------------------------------------------------------------
+   Postulo design tokens — "Bright & friendly"
+   White surfaces, cool-grey ink, one deep emerald brand colour, roomy spacing.
+   Every component reads these variables: change them here to retheme the app.
+   ------------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+
+  --bg: #f7f8fa; /* page background */
+  --surface: #ffffff; /* cards, sidebar, panels */
+  --surface-2: #f2f4f7; /* hover, sunken, inputs at rest */
+  --surface-3: #e9ecf1; /* pressed, selected, empty bars */
+  --border: #e4e7ec;
+  --border-strong: #d0d5dd;
+
+  --text: #101828;
+  --text-2: #475467;
+  --text-3: #8a94a6;
+
+  --brand: #047857; /* emerald 700 */
+  --brand-hover: #065f46;
+  --brand-fg: #ffffff;
+  --brand-soft: #ecfdf5;
+  --brand-line: #a7f3d0;
+  --brand-ink: #064e3b; /* text on brand-soft */
+
+  --success: #067647;
+  --success-soft: #ecfdf3;
+  --warning: #b54708;
+  --warning-soft: #fffaeb;
+  --danger: #b42318;
+  --danger-soft: #fef3f2;
+  --info: #175cd3;
+  --info-soft: #eff8ff;
+
+  --paper: #ffffff;
+  --paper-ink: #1b1b1b;
+
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.05);
+  --shadow-pop: 0 2px 6px rgb(16 24 40 / 0.06), 0 16px 40px -12px rgb(16 24 40 / 0.22);
+  --ring: 0 0 0 4px rgb(4 120 87 / 0.18);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #0b0f14;
+  --surface: #11161d;
+  --surface-2: #171d26;
+  --surface-3: #202834;
+  --border: #232b37;
+  --border-strong: #313c4b;
+
+  --text: #f2f4f7;
+  --text-2: #a9b2c0;
+  --text-3: #6b7685;
+
+  --brand: #34d399;
+  --brand-hover: #6ee7b7;
+  --brand-fg: #04261a;
+  --brand-soft: rgb(52 211 153 / 0.12);
+  --brand-line: rgb(52 211 153 / 0.35);
+  --brand-ink: #a7f3d0;
+
+  --success: #4ade80;
+  --success-soft: rgb(74 222 128 / 0.1);
+  --warning: #fbbf24;
+  --warning-soft: rgb(251 191 36 / 0.1);
+  --danger: #f87171;
+  --danger-soft: rgb(248 113 113 / 0.1);
+  --info: #60a5fa;
+  --info-soft: rgb(96 165 250 / 0.1);
+
+  --paper: #fbfbf8;
+  --paper-ink: #1b1b1b;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-pop: 0 2px 6px rgb(0 0 0 / 0.4), 0 16px 40px -12px rgb(0 0 0 / 0.7);
+  --ring: 0 0 0 4px rgb(52 211 153 / 0.22);
+}
+
+@theme inline {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', monospace;
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-fg: var(--text);
+  --color-fg-2: var(--text-2);
+  --color-fg-3: var(--text-3);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-fg: var(--brand-fg);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-line: var(--brand-line);
+  --color-brand-ink: var(--brand-ink);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-paper: var(--paper);
+  --color-paper-ink: var(--paper-ink);
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
+
+  --text-2xs: 11px;
+  --text-2xs--line-height: 16px;
+  --text-xs: 12.5px;
+  --text-xs--line-height: 18px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 15px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 26px;
+  --text-xl: 22px;
+  --text-xl--line-height: 30px;
+  --text-2xl: 28px;
+  --text-2xl--line-height: 36px;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+
+  ::selection {
+    background: var(--brand-soft);
+    color: var(--text);
+  }
+
+  :focus-visible {
+    outline: none;
+    box-shadow: var(--ring);
+    border-radius: var(--radius-sm);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+}
+
+/* Monaco: no inherited font features or letter spacing, so the cursor lines up with the text. */
+.monaco-editor,
+.monaco-editor * {
+  font-feature-settings: normal;
+  letter-spacing: normal;
+}
+.monaco-editor :focus-visible {
+  box-shadow: none;
+}
+/* Line reached from a click in the PDF or the Problems list */
+.monaco-editor .postulo-line-flash {
+  background: var(--brand-soft);
+  box-shadow: inset 3px 0 0 var(--brand);
+  transition: background 0.4s;
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

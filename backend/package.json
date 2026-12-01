@@ -1,0 +1,30 @@
+{
+  "name": "postulo-backend",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "Postulo server: accounts, sessions, encrypted per-user API keys, and the HTTP routes that call the ai-service.",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false src/index.ts",
+    "start": "tsx src/index.ts",
+    "setup:latex": "node scripts/setup-latex.mjs",
+    "test": "tsx --test src/**/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write src"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.5",
+    "fastify": "^5.12.8",
+    "pino-pretty": "^13.2.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "prettier": "^3.10.1",
+    "tsx": "^4.23.15",
+    "typescript": "~5.8"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

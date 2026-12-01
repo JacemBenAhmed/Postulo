@@ -1,0 +1,11 @@
+# Each service has its own .gitignore (frontend/, backend/, ai-service/).
+# Only editor and OS files here.
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/tasks.json
+!.vscode/extensions.json
+
+# postulo.sh runtime files
+.logs/
+.run/

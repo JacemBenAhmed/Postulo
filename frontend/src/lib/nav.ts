@@ -1,5 +1,6 @@
 import {
   Building2,
+  CalendarDays,
   FileText,
   Home,
   KanbanSquare,
@@ -32,6 +33,7 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
       { to: '/emails', label: tk('Emails'), icon: Mail, keywords: ['email', 'mail', 'cover', 'letter', 'follow-up', 'subject', 'objet'] },
       { to: '/editor', label: tk('CV editor'), icon: FileText, keywords: ['latex', 'workspace', 'compile', 'pdf'] },
       { to: '/tracker', label: tk('Tracker'), icon: KanbanSquare, keywords: ['applications', 'kanban', 'status'] },
+      { to: '/agenda', label: tk('Agenda'), icon: CalendarDays, keywords: ['calendar', 'calendrier', 'reminder', 'rappel', 'todo', 'check'] },
     ],
   },
   {

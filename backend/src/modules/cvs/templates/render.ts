@@ -250,7 +250,7 @@ const LAYOUT_TEX: Record<TemplateLayoutId, LayoutTex> = {
 /* ==========================================================================
    Content
    ========================================================================== */
-const CONTACT: Record<TemplateOptions['language'], string> = { en: 'Contact', fr: 'Contact', de: 'Kontakt', es: 'Contacto', it: 'Contatti', pt: 'Contacto', nl: 'Contact' };
+export const CONTACT: Record<TemplateOptions['language'], string> = { en: 'Contact', fr: 'Contact', de: 'Kontakt', es: 'Contacto', it: 'Contatti', pt: 'Contacto', nl: 'Contact' };
 
 const SHOWN: Policy[] = ['required', 'expected', 'common'];
 const shown = (p: Policy) => SHOWN.includes(p);

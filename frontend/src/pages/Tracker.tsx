@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { Briefcase, Clock, Columns3, Download, MoreHorizontal, Plus, Rows3, Search } from 'lucide-react';
 import { APPLICATION_STATUSES, type Application, type ApplicationStatus } from '@/lib/contracts';
 import { Card, EmptyState, Page, PageHeader } from '@/components/Page';
+import { MatchBadge } from '@/components/MatchScore';
 import { StatusChip, statusMeta } from '@/components/StatusChip';
 import { Button } from '@/components/ui/Button';
 import {
@@ -80,6 +81,9 @@ function Board({ items }: { items: Application[] }) {
                       <span className="truncate text-xs text-fg-3">{a.location ?? fmtDay(a.updatedAt)}</span>
                       <FollowUpHint a={a} />
                     </div>
+                    <div className="mt-2">
+                      <MatchBadge applicationId={a.id} />
+                    </div>
                   </Link>
                   <div className="absolute top-2.5 right-2.5">
                     <StatusMenu a={a} />
@@ -102,7 +106,7 @@ function Table({ items }: { items: Application[] }) {
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border text-left text-xs text-fg-3">
-            {['Company', 'Role', 'Location', 'Status', 'Applied', 'Follow-up', ''].map((h) => (
+            {['Company', 'Role', 'Location', 'Status', 'Match', 'Applied', 'Follow-up', ''].map((h) => (
               <th key={h} className="px-5 py-3 font-medium">
                 {h && t(h)}
               </th>
@@ -123,6 +127,9 @@ function Table({ items }: { items: Application[] }) {
                 <td className="px-5 py-3 whitespace-nowrap text-fg-2">{a.location ?? '—'}</td>
                 <td className="px-5 py-3">
                   <StatusChip status={a.status} />
+                </td>
+                <td className="px-5 py-3">
+                  <MatchBadge applicationId={a.id} />
                 </td>
                 <td className="tabular px-5 py-3 text-fg-2">{fmtDay(a.appliedAt)}</td>
                 <td className="px-5 py-3">

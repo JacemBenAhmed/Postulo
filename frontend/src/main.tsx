@@ -10,6 +10,7 @@ import { queryClient } from '@/lib/queries';
 import { useApplyTheme } from '@/lib/ui-store';
 import Login from '@/pages/auth/Login';
 import Register from '@/pages/auth/Register';
+import Agenda from '@/pages/Agenda';
 import ApplicationDetail from '@/pages/ApplicationDetail';
 import Dashboard from '@/pages/Dashboard';
 import Emails from '@/pages/Emails';
@@ -53,6 +54,7 @@ const router = createBrowserRouter([
       { path: 'editor/:id', element: editor },
       { path: 'workspace', element: <Navigate to="/editor" replace /> },
       { path: 'tracker', element: <Tracker /> },
+      { path: 'agenda', element: <Agenda /> },
       { path: 'applications/:id', element: <ApplicationDetail /> },
       { path: 'emails', element: <Emails /> },
       { path: 'profile', element: <Profile /> },

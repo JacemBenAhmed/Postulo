@@ -28,6 +28,7 @@ import { compileLatex } from '../latex/engine';
 import { checkCv } from './check';
 import { SECTION_TITLES } from './templates/content';
 import { catalog, presetOptions, renderTemplate } from './templates';
+import { isPostuloCv, restyle } from './templates/restyle';
 
 interface Row {
   id: string;
@@ -221,6 +222,21 @@ export async function cvRoutes(app: FastifyInstance, { db, keys }: { db: Db; key
       { onKeyEvents: (ev) => keys.applyEvents(userId, ev) },
     );
     return { result };
+  });
+
+  /** Instant switch (no AI) for CVs already written with Postulo's macros: same text, new template. */
+  app.post('/api/cvs/restyle', async (req) => {
+    const input = parseBody(cvConvertSchema, req.body);
+    if (!isPostuloCv(input.source)) {
+      throw new HttpError(400, 'validation', 'This CV is not in a Postulo template yet: move it once with AI, then switching is instant.');
+    }
+    try {
+      const { latex, changes } = restyle(input.source, input.options);
+      const out: CvEditResult = { latex, changes, unchanged: latex.trim() === input.source.trim(), provider: 'gemini', model: 'instant' };
+      return { result: out };
+    } catch {
+      throw new HttpError(400, 'validation', 'Could not read this CV\'s structure: use the AI move instead.');
+    }
   });
 
   /** Move the CV into another template / country / language. The AI writes the body only; the

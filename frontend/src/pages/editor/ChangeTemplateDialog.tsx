@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Languages, Wand2 } from 'lucide-react';
+import { Info, Languages, Wand2, Zap } from 'lucide-react';
 import type { TemplateOptions } from '@/lib/contracts';
 import { TemplateControls, TemplatePreview } from '@/components/TemplateDesigner';
 import { Button } from '@/components/ui/Button';
@@ -30,12 +30,19 @@ export function ChangeTemplateDialog({
   initial,
   pending,
   onSubmit,
+  instant,
+  instantPending,
+  onInstant,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   initial: TemplateOptions;
   pending: boolean;
   onSubmit: (options: TemplateOptions, translate: boolean, instruction: string) => void;
+  /** The CV already uses Postulo's macros: the switch can be instant, without AI. */
+  instant: boolean;
+  instantPending: boolean;
+  onInstant: (options: TemplateOptions) => void;
 }) {
   const t = useT();
   const { data: catalog } = useTemplateCatalog();
@@ -55,6 +62,26 @@ export function ChangeTemplateDialog({
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
             <div className="space-y-5">
               <TemplateControls catalog={catalog} countries={countries} value={options} onChange={setOptions} />
+              {instant ? (
+                <div className="flex items-start gap-3 rounded-lg border border-brand-line bg-brand-soft/60 p-3 text-sm">
+                  <Zap className="mt-0.5 size-4 shrink-0 text-brand" />
+                  <div className="flex-1">
+                    <p className="font-medium text-brand-ink">{t('Instant switch: your text stays exactly the same')}</p>
+                    <p className="text-fg-2">
+                      {t('Layout, font, colour, paper and photo change at once; headings follow the new language and sections follow the new country\'s order. No AI, nothing rewritten.')}
+                    </p>
+                    <Button className="mt-2.5" variant="primary" loading={instantPending} disabled={pending} onClick={() => onInstant(options)}>
+                      {!instantPending && <Zap />} {t('Apply instantly')}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <p className="flex items-start gap-2 rounded-lg bg-info-soft p-3 text-sm text-info">
+                  <Info className="mt-0.5 size-4 shrink-0" />
+                  {t('Your CV is not in a Postulo template yet, so the AI moves it once. After that, switching template is instant and keeps your text exactly.')}
+                </p>
+              )}
+              <p className="text-xs font-medium text-fg-3">{instant ? t('Or rewrite with AI (translate the content, adapt it to the country):') : t('Move with AI:')}</p>
               <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border p-3 text-sm">
                 <input type="checkbox" checked={translate} onChange={(e) => setTranslate(e.target.checked)} className="mt-0.5 size-4 accent-[var(--brand)]" />
                 <span>
@@ -70,7 +97,7 @@ export function ChangeTemplateDialog({
                 <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={pending}>
                   {t('Cancel')}
                 </Button>
-                <Button variant="primary" loading={pending} onClick={() => onSubmit(options, translate, instruction.trim())}>
+                <Button variant={instant ? 'secondary' : 'primary'} loading={pending} disabled={instantPending} onClick={() => onSubmit(options, translate, instruction.trim())}>
                   {!pending && <Wand2 />} {t('Move my CV into this template')}
                 </Button>
               </div>

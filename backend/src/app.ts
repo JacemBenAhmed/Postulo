@@ -3,6 +3,7 @@ import cookie from '@fastify/cookie';
 import type { HealthResponse } from './contracts';
 import type { Db } from './db';
 import { registerErrorHandler } from './lib/errors';
+import { agendaRoutes } from './modules/agenda/routes';
 import { applicationRoutes } from './modules/applications/routes';
 import { authRoutes } from './modules/auth/routes';
 import { cvRoutes } from './modules/cvs/routes';
@@ -51,6 +52,7 @@ export async function buildApp({ db, secret, version, logger = true }: AppOption
   await app.register(profileRoutes, { db });
   await app.register(applicationRoutes, { db, keys });
   await app.register(emailRoutes, { db, keys });
+  await app.register(agendaRoutes, { db });
 
   return app;
 }

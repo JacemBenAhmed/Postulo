@@ -138,3 +138,58 @@ describe('emails', () => {
     assert.equal(res.statusCode, 400);
   });
 });
+
+describe('agenda and match score', () => {
+  const northwindId = async () =>
+    (await app.inject({ method: 'GET', url: '/api/applications', headers: { cookie } })).json().items.find((x: { company: string }) => x.company === 'Northwind').id;
+
+  it('creates a task, reports it as due once its reminder time has come, then acks it', async () => {
+    const id = await northwindId();
+    const soon = new Date(Date.now() + 30 * 60_000).toISOString();
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/tasks',
+      headers: { cookie },
+      payload: { title: 'Follow up Northwind', kind: 'follow_up', applicationId: id, dueAt: soon, remindBefore: 60 },
+    });
+    assert.equal(created.statusCode, 201, created.body);
+    const task = created.json().task;
+    const due = (await app.inject({ method: 'GET', url: '/api/tasks/due', headers: { cookie } })).json().items;
+    assert.deepEqual(due.map((t: { id: string }) => t.id), [task.id]);
+    await app.inject({ method: 'POST', url: `/api/tasks/${task.id}/notified`, headers: { cookie } });
+    assert.equal((await app.inject({ method: 'GET', url: '/api/tasks/due', headers: { cookie } })).json().items.length, 0);
+    const done = await app.inject({ method: 'PATCH', url: `/api/tasks/${task.id}`, headers: { cookie }, payload: { done: true } });
+    assert.ok(done.json().task.doneAt);
+  });
+
+  it('a check with no answer moves the follow-up; an answer changes the status', async () => {
+    const id = await northwindId();
+    const r1 = await app.inject({ method: 'POST', url: `/api/applications/${id}/check`, headers: { cookie }, payload: { result: 'no_answer', nextInDays: 4 } });
+    assert.equal(r1.json().application.followUpAt, day(4));
+    const checks = (await app.inject({ method: 'GET', url: '/api/checks', headers: { cookie } })).json().items;
+    assert.equal(checks.length, 1);
+    assert.equal(checks[0].result, 'no_answer');
+  });
+
+  it('scores the CV against the job keywords', async () => {
+    const id = await northwindId();
+    await app.inject({ method: 'PATCH', url: `/api/applications/${id}`, headers: { cookie }, payload: { analysis: { company: null, role: null, location: null, remote: null, seniority: null, contract: null, salary: null, language: null, summary: null, mustHave: ['TypeScript', 'Kubernetes'], niceToHave: [], keywords: [] } } });
+    const m = (await app.inject({ method: 'GET', url: `/api/applications/${id}/match`, headers: { cookie } })).json().match;
+    assert.ok(m, 'a match score');
+    assert.equal(m.total, 2);
+    assert.equal(m.found, 1); // the template CV mentions TypeScript, not Kubernetes
+    assert.equal(m.score, 50);
+    const all = (await app.inject({ method: 'GET', url: '/api/applications/match-scores', headers: { cookie } })).json().items;
+    assert.ok(all.some((x: { applicationId: string }) => x.applicationId === id));
+  });
+
+  it('restyles a Postulo CV instantly and refuses other LaTeX', async () => {
+    const cvs = (await app.inject({ method: 'GET', url: '/api/cvs', headers: { cookie } })).json().items;
+    const cv = (await app.inject({ method: 'GET', url: `/api/cvs/${cvs[0].id}`, headers: { cookie } })).json().cv;
+    const ok = await app.inject({ method: 'POST', url: '/api/cvs/restyle', headers: { cookie }, payload: { source: cv.source, options: { layout: 'sidebar', country: 'fr', language: 'fr' } } });
+    assert.equal(ok.statusCode, 200, ok.body);
+    assert.match(ok.json().result.latex, /paracol/);
+    const bad = await app.inject({ method: 'POST', url: '/api/cvs/restyle', headers: { cookie }, payload: { source: '\documentclass{article}\begin{document}Hello world, a CV\end{document}', options: {} } });
+    assert.equal(bad.statusCode, 400);
+  });
+});

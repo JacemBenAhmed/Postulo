@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import {
+  AlarmClock,
   AlertTriangle,
   ArrowLeft,
   Building2,
@@ -20,6 +21,8 @@ import {
 } from 'lucide-react';
 import { APPLICATION_STATUSES, type Application, type ApplicationInput, type InterviewPrep } from '@/lib/contracts';
 import { EmailComposer } from '@/components/EmailComposer';
+import { MatchCard } from '@/components/MatchScore';
+import { TaskForm, TaskRow } from '@/components/Tasks';
 import { Card, Page } from '@/components/Page';
 import { StatusChip, statusMeta } from '@/components/StatusChip';
 import { Badge } from '@/components/ui/Badge';
@@ -32,7 +35,7 @@ import { showAiError } from '@/lib/ai-errors';
 import { cn } from '@/lib/cn';
 import { fmtDay, relativeDay } from '@/lib/format';
 import { useLocale, useT } from '@/lib/i18n';
-import { useApplication, useCvs, useDeleteApplication, useEmails, useInterviewPrep, useUpdateApplication } from '@/lib/queries';
+import { useApplication, useCvs, useDeleteApplication, useEmails, useInterviewPrep, useTasks, useUpdateApplication } from '@/lib/queries';
 import { AnalysisChips } from './NewApplication';
 
 /** Text field that saves when you leave it (no save button to forget). */
@@ -107,6 +110,40 @@ function Checklist({ a, onTab }: { a: Application; onTab: (tab: string) => void 
           </li>
         ))}
       </ul>
+    </Card>
+  );
+}
+
+/* ========================================================================== reminders */
+function Reminders({ a }: { a: Application }) {
+  const t = useT();
+  const { data: tasks } = useTasks();
+  const [adding, setAdding] = useState(false);
+  const mine = (tasks ?? []).filter((x) => x.applicationId === a.id);
+  return (
+    <Card
+      title={t('Reminders')}
+      actions={
+        !adding && (
+          <Button size="sm" variant="ghost" onClick={() => setAdding(true)}>
+            <AlarmClock /> {t('Add')}
+          </Button>
+        )
+      }
+    >
+      {mine.length ? (
+        <ul className="-mx-2 mb-2">
+          {mine.map((x) => (
+            <TaskRow key={x.id} task={x} showDay />
+          ))}
+        </ul>
+      ) : (
+        !adding && <p className="text-sm text-fg-3">{t('No reminder. Add one to be notified before a follow-up or an interview.')}</p>
+      )}
+      {adding && <TaskForm application={a} defaultKind={a.status === 'interview' ? 'interview' : a.status === 'saved' ? 'send' : 'check_answer'} compact onDone={() => setAdding(false)} />}
+      <Link to="/agenda" className="mt-2 inline-block text-xs text-brand hover:underline">
+        {t('Open the agenda')}
+      </Link>
     </Card>
   );
 }
@@ -390,6 +427,7 @@ export default function ApplicationDetail() {
             </TabsTrigger>
           </TabsList>
           <TabsContent value="overview" className="space-y-6">
+            <MatchCard a={a} />
             {a.analysis && (
               <Card title={t('What the offer asks for')} actions={<ShieldCheck className="size-4 text-fg-3" />}>
                 <AnalysisChips analysis={a.analysis} />
@@ -415,6 +453,7 @@ export default function ApplicationDetail() {
         </Tabs>
         <div className="space-y-6">
           <Checklist a={a} onTab={setTab} />
+          <Reminders a={a} />
           <Details key={a.updatedAt} a={a} />
         </div>
       </div>

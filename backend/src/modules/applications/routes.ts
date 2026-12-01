@@ -8,6 +8,7 @@ import {
   interviewPrepSchema,
   type DashboardStats,
   type InterviewPrep,
+  type MatchScore,
   type JobAnalysis,
 } from '../../contracts';
 import { now, type Db } from '../../db';
@@ -15,6 +16,7 @@ import { callAi, type KeyEvent } from '../../lib/ai-client';
 import { newId } from '../../lib/crypto';
 import { HttpError, parseBody } from '../../lib/errors';
 import { requireUser } from '../auth/sessions';
+import { atsMatch, latexToText } from '../cvs/check';
 import type { KeyStore } from '../keys/store';
 import { getProfile } from '../profile/routes';
 
@@ -272,6 +274,50 @@ export async function applicationRoutes(app: FastifyInstance, { db, keys }: { db
       emailCount: count('SELECT COUNT(*) AS n FROM emails WHERE user_id = ?'),
       researchCount: count('SELECT COUNT(*) AS n FROM research WHERE user_id = ?'),
     };
+  });
+
+  /* ------------------------------------------------------------------ CV ↔ job match */
+  /** The CV used for an application: its own, else the profile's main CV, else the latest. */
+  const cvFor = (a: Application, userId: string) => {
+    type CvRow = { id: string; title: string; source: string } | undefined;
+    const byId = (id: string) => db.prepare('SELECT id, title, source FROM cvs WHERE id = ? AND user_id = ?').get(id, userId) as CvRow;
+    if (a.cvId) return byId(a.cvId);
+    const main = getProfile(db, userId).defaultCvId;
+    return (main ? byId(main) : undefined) ?? (db.prepare('SELECT id, title, source FROM cvs WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1').get(userId) as CvRow);
+  };
+
+  const matchOf = (a: Application, userId: string): MatchScore | null => {
+    if (!a.analysis && !a.jobDescription) return null;
+    const cv = cvFor(a, userId);
+    if (!cv) return null;
+    const ats = atsMatch(latexToText(cv.source), a.analysis, a.jobDescription ?? '');
+    if (!ats.keywords.length) return null;
+    return {
+      applicationId: a.id,
+      cvId: cv.id,
+      cvTitle: cv.title,
+      score: ats.score,
+      found: ats.keywords.filter((k) => k.found).length,
+      total: ats.keywords.length,
+      keywords: ats.keywords,
+    };
+  };
+
+  /** Match score of every application that has a job description (for the tracker). */
+  app.get('/api/applications/match-scores', async (req) => {
+    const userId = req.user!.id;
+    const rows = db.prepare('SELECT * FROM applications WHERE user_id = ?').all(userId) as unknown as Row[];
+    const items = rows
+      .map((r) => matchOf(toApplication(r), userId))
+      .filter((m): m is MatchScore => m !== null)
+      .map(({ keywords: _k, ...m }) => m);
+    return { items };
+  });
+
+  /** How well the application's CV matches its job: score + found / missing keywords. */
+  app.get<{ Params: { id: string } }>('/api/applications/:id/match', async (req) => {
+    const userId = req.user!.id;
+    return { match: matchOf(getApplication(db, req.params.id, userId), userId) };
   });
 
   /** Likely questions, STAR stories from the CV, questions to ask (AI). */

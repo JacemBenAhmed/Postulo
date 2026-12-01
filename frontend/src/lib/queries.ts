@@ -3,7 +3,12 @@ import type {
   AiProviderId,
   Application,
   ApplicationInput,
+  ApplicationCheck,
+  CheckResult,
   CountryRules,
+  MatchScore,
+  Task,
+  TaskInput,
   CvCheckInput,
   CvCheckResult,
   CvConvertInput,
@@ -439,5 +444,81 @@ export function useGenerateEmail() {
       qc.invalidateQueries({ queryKey: ['emails'] });
       qc.invalidateQueries({ queryKey: qk.keys });
     },
+  });
+}
+
+/* ---------------------------------------------------------------- match score */
+export function useMatch(applicationId: string | undefined) {
+  return useQuery({
+    queryKey: ['match', applicationId],
+    queryFn: async () => (await api<{ match: MatchScore | null }>(`/applications/${applicationId}/match`)).match,
+    enabled: Boolean(applicationId),
+  });
+}
+
+/** applicationId → score, for lists. */
+export function useMatchScores() {
+  return useQuery({
+    queryKey: ['match-scores'],
+    queryFn: async () => {
+      const { items } = await api<{ items: Omit<MatchScore, 'keywords'>[] }>('/applications/match-scores');
+      return new Map(items.map((m) => [m.applicationId, m]));
+    },
+  });
+}
+
+/* ---------------------------------------------------------------- agenda */
+const invalidateAgenda = (qc: ReturnType<typeof useQueryClient>) => {
+  qc.invalidateQueries({ queryKey: ['tasks'] });
+  qc.invalidateQueries({ queryKey: ['checks'] });
+  qc.invalidateQueries({ queryKey: ['applications'] });
+  qc.invalidateQueries({ queryKey: ['stats'] });
+};
+
+export function useTasks(range?: { from: string; to: string }) {
+  return useQuery({
+    queryKey: ['tasks', range?.from ?? 'open', range?.to ?? ''],
+    queryFn: async () => (await api<{ items: Task[] }>(`/tasks${range ? `?from=${range.from}&to=${range.to}` : ''}`)).items,
+  });
+}
+
+export function useSaveTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: Partial<TaskInput> & { id?: string; done?: boolean }) =>
+      id
+        ? api<{ task: Task }>(`/tasks/${id}`, { method: 'PATCH', json: input })
+        : api<{ task: Task }>('/tasks', { method: 'POST', json: input }),
+    onSuccess: () => invalidateAgenda(qc),
+  });
+}
+
+export function useDeleteTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(`/tasks/${id}`, { method: 'DELETE' }),
+    onSuccess: () => invalidateAgenda(qc),
+  });
+}
+
+export function useChecks(range: { from: string; to: string }) {
+  return useQuery({
+    queryKey: ['checks', range.from, range.to],
+    queryFn: async () => (await api<{ items: ApplicationCheck[] }>(`/checks?from=${range.from}&to=${range.to}`)).items,
+  });
+}
+
+export function useCheckApplication() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: { id: string; result: CheckResult; nextInDays?: number; date?: string }) =>
+      api<{ application: Application }>(`/applications/${id}/check`, { method: 'POST', json: input }),
+    onSuccess: () => invalidateAgenda(qc),
+  });
+}
+
+export function useRestyleCv() {
+  return useMutation({
+    mutationFn: (input: CvConvertInput) => api<{ result: CvEditResult }>('/cvs/restyle', { method: 'POST', json: input }),
   });
 }

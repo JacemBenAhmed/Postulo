@@ -110,6 +110,31 @@ const MIGRATIONS: string[] = [
     updated_at TEXT NOT NULL,
     PRIMARY KEY (cv_id, name)
   );`,
+  /* 6: agenda — to-dos with reminders, and "did they answer?" checks */ `
+  CREATE TABLE tasks (
+    id             TEXT PRIMARY KEY,
+    user_id        TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    application_id TEXT REFERENCES applications(id) ON DELETE CASCADE,
+    title          TEXT NOT NULL,
+    kind           TEXT NOT NULL,
+    due_at         TEXT NOT NULL,
+    remind_before  INTEGER NOT NULL DEFAULT 60,
+    note           TEXT,
+    done_at        TEXT,
+    notified_at    TEXT,
+    created_at     TEXT NOT NULL
+  );
+  CREATE INDEX tasks_user ON tasks(user_id, due_at);
+  CREATE TABLE application_checks (
+    id             TEXT PRIMARY KEY,
+    user_id        TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+    date           TEXT NOT NULL,
+    result         TEXT NOT NULL,
+    note           TEXT,
+    created_at     TEXT NOT NULL
+  );
+  CREATE INDEX checks_user ON application_checks(user_id, date);`,
 ];
 
 export type Db = DatabaseSync;

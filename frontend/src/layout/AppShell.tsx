@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { KeyReminder } from '@/components/KeyReminder';
+import { useReminderWatcher } from '@/components/Tasks';
 import { LogoMark } from '@/components/Logo';
 import { useMe } from '@/lib/queries';
 import { useUi } from '@/lib/ui-store';
@@ -44,6 +45,7 @@ export function AppShell() {
   const { data: user, isLoading } = useMe();
   const location = useLocation();
   useGlobalShortcuts();
+  useReminderWatcher();
 
   // Auto-collapse the sidebar on narrow screens.
   useEffect(() => {

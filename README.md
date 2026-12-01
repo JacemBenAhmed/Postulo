@@ -56,6 +56,9 @@ In VS Code, **Terminal → Run Task… → Postulo: start all** opens the three 
 - **Templates & countries**: CV rules for 34 countries (length, paper, photo, personal data, mandatory clauses such as Italy's GDPR line) drive a template designer: 8 layouts × 14 fonts × 10 colours × 7 CV languages, with a real PDF preview. *Template* in the editor moves an existing CV into another layout/country with AI (diff review).
 - **CV checks** (editor → *Check*): country compliance (no AI, instant), job keyword match for ATS, and an AI recruiter review.
 - **Emails**: 9 kinds (application, spontaneous, follow-up, networking, referral, thank-you, accept/decline an offer, withdraw), in French or English, in your own style, checked against generic AI phrases; history with search; Gmail/Outlook buttons.
+- **CV ↔ job match score**: on each application (keywords found/missing, required ones highlighted) and as a badge in the tracker.
+- **Agenda**: month calendar of sent applications, follow-ups to check and to-dos; mark "no answer yet" (next check in 3 days) or the answer (interview / offer / rejected); reminders with an in-app toast and a desktop notification while Postulo is open.
+- **Instant template switch**: CVs in a Postulo template change layout, font, colour, country or language without AI, keeping the text exactly.
 - **Interview prep** (application → *Interview prep*): likely questions, STAR stories built from your CV, questions to ask.
 - **Interface in English or French** (sidebar switch). `npm run i18n:check` in `frontend/` lists untranslated keys.
 - **Company research**: company profile and who to contact (LinkedIn, email) with a 0–10 confidence score, and a button to write to them.

@@ -712,3 +712,69 @@ export interface InterviewPrep {
   provider: AiProviderId;
   model: string;
 }
+
+/* ----------------------------------------------------------------------------
+   Agenda: to-dos with reminders, and "did they answer?" checks
+   -------------------------------------------------------------------------- */
+export const TASK_KINDS = ['follow_up', 'check_answer', 'interview', 'send', 'custom'] as const;
+export type TaskKind = (typeof TASK_KINDS)[number];
+
+export const taskInputSchema = z.object({
+  title: z.string().trim().min(1, 'Give it a title').max(200),
+  kind: z.enum(TASK_KINDS).default('custom'),
+  applicationId: z.string().max(64).optional().nullable(),
+  /** ISO date-time (local time sent as an ISO string by the browser). */
+  dueAt: z.string().min(10).max(40),
+  /** Minutes before dueAt to remind; 0 = at the time. */
+  remindBefore: z.number().int().min(0).max(10_080).default(60),
+  note: z.string().trim().max(2000).optional().nullable(),
+});
+export type TaskInput = z.infer<typeof taskInputSchema>;
+export const taskPatchSchema = taskInputSchema.partial().extend({ done: z.boolean().optional() });
+
+export interface Task {
+  id: string;
+  title: string;
+  kind: TaskKind;
+  applicationId: string | null;
+  dueAt: string;
+  remindBefore: number;
+  note: string | null;
+  doneAt: string | null;
+  notifiedAt: string | null;
+  createdAt: string;
+}
+
+/** Result of checking whether a company answered. */
+export const CHECK_RESULTS = ['no_answer', 'interview', 'offer', 'rejected'] as const;
+export type CheckResult = (typeof CHECK_RESULTS)[number];
+
+export const applicationCheckSchema = z.object({
+  result: z.enum(CHECK_RESULTS),
+  /** Day checked (YYYY-MM-DD), default today. */
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  /** "No answer yet": next check / follow-up in N days (default 3). */
+  nextInDays: z.number().int().min(1).max(60).optional(),
+  note: z.string().trim().max(500).optional(),
+});
+
+export interface ApplicationCheck {
+  id: string;
+  applicationId: string;
+  date: string;
+  result: CheckResult;
+  note: string | null;
+}
+
+/* ----------------------------------------------------------------------------
+   CV ↔ job match score (deterministic keyword match)
+   -------------------------------------------------------------------------- */
+export interface MatchScore {
+  applicationId: string;
+  cvId: string;
+  cvTitle: string;
+  score: number;
+  found: number;
+  total: number;
+  keywords: KeywordMatch[];
+}

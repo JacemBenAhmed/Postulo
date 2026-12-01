@@ -57,7 +57,7 @@ import { t as tt, useLocale, useT } from '@/lib/i18n';
 import { editorFontReady, monaco } from '@/lib/monaco';
 import { PdfViewer, type PdfPoint } from '@/components/PdfViewer';
 import { modKey } from '@/lib/platform';
-import { useConvertCv, useCreateCv, useCvAiEdit, useCvs, useDeleteCv, useLatexStatus, useUpdateCv } from '@/lib/queries';
+import { useConvertCv, useRestyleCv, useCreateCv, useCvAiEdit, useCvs, useDeleteCv, useLatexStatus, useUpdateCv } from '@/lib/queries';
 import { useUi } from '@/lib/ui-store';
 import { ChangeTemplateDialog, readTemplateOptions } from './ChangeTemplateDialog';
 import { CheckPanel } from './CheckPanel';
@@ -132,6 +132,7 @@ export function CvWorkspace({ cv }: { cv: Cv }) {
   const del = useDeleteCv();
   const aiEdit = useCvAiEdit();
   const convert = useConvertCv();
+  const restyle = useRestyleCv();
   const imp = useImportTex();
 
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
@@ -158,8 +159,12 @@ export function CvWorkspace({ cv }: { cv: Cv }) {
   const [templateOpen, setTemplateOpen] = useState(Boolean(navState?.convertTo));
   // The dialog starts from the CV's current template (read when it opens), or the one picked on the Templates page.
   const [templateStart, setTemplateStart] = useState<TemplateOptions | null>(navState?.convertTo ?? null);
+  // Postulo-format CVs (its macros) can switch template instantly, without AI.
+  const isPostulo = (src: string) => /\\cvsection\{/.test(src) && /\\newcommand\{\\cventry\}/.test(src);
+  const [instant, setInstant] = useState(() => isPostulo(cv.source));
   const openTemplate = () => {
     setTemplateStart(templateOf(sourceRef.current, country));
+    setInstant(isPostulo(sourceRef.current));
     setTemplateOpen(true);
   };
   const [photoOpen, setPhotoOpen] = useState(false);
@@ -647,6 +652,22 @@ export function CvWorkspace({ cv }: { cv: Cv }) {
           initial={templateStart}
           pending={convert.isPending}
           onSubmit={moveToTemplate}
+          instant={instant}
+          instantPending={restyle.isPending}
+          onInstant={(options) => {
+            const original = sourceRef.current;
+            restyle.mutate(
+              { source: original, options, translate: false },
+              {
+                onSuccess: ({ result }) => {
+                  setReview({ original, result, kind: 'convert' });
+                  setTemplateOpen(false);
+                  setCountry(options.country);
+                },
+                onError: (err) => toast.error(err.message),
+              },
+            );
+          }}
         />
       )}
       <PhotoDialog cvId={cv.id} open={photoOpen} onOpenChange={setPhotoOpen} onChanged={() => void compileRef.current()} />
